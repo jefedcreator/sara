@@ -16,7 +16,7 @@ import type { ApiResponse } from "@/types";
  *              Sara's side either way.
  * @auth bearer
  */
-export const DELETE = withMiddleware<unknown>(
+export const DELETE = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const user = request.user!;

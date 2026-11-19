@@ -23,7 +23,7 @@ import type { ApiResponse } from "@/types";
  *              an error state.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const user = request.user!;
@@ -62,7 +62,7 @@ export const GET = withMiddleware<unknown>(
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<BusinessHoursValidatorSchema>(
+export const PUT = withMiddleware<BusinessHoursValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;

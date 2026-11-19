@@ -29,7 +29,7 @@ export const runtime = "nodejs";
  * @description Gets the business for the authenticated user.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const user = request.user!;
@@ -70,7 +70,7 @@ export const GET = withMiddleware<unknown>(
  * @contentType multipart/form-data
  * @auth bearer
  */
-export const POST = withMiddleware<BusinessValidatorSchema>(
+export const POST = withMiddleware<BusinessValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
@@ -81,7 +81,7 @@ export const POST = withMiddleware<BusinessValidatorSchema>(
       }
 
       const { monoCode, ...businessData } = payload;
-      console.log('monoCode', monoCode);
+      console.log("monoCode", monoCode);
 
       // --- Slug ---
       const slug =
@@ -94,12 +94,24 @@ export const POST = withMiddleware<BusinessValidatorSchema>(
       }
 
       // --- Atlas auto-geocoding (address → lat/lng) ---
-      if (businessData.address && !businessData.latitude && !businessData.longitude) {
+      if (
+        businessData.address &&
+        !businessData.latitude &&
+        !businessData.longitude
+      ) {
         try {
-          const parts = [businessData.address, businessData.city, businessData.state, businessData.country]
+          const parts = [
+            businessData.address,
+            businessData.city,
+            businessData.state,
+            businessData.country,
+          ]
             .filter(Boolean)
             .join(", ");
-          const results = await atlasService.geocode(parts, { limit: 1, country: "NG" });
+          const results = await atlasService.geocode(parts, {
+            limit: 1,
+            country: "NG",
+          });
           if (results.length > 0) {
             businessData.latitude = results[0]!.lat;
             businessData.longitude = results[0]!.lon;
@@ -109,7 +121,6 @@ export const POST = withMiddleware<BusinessValidatorSchema>(
           console.warn("Atlas geocoding failed:", geoError.message);
         }
       }
-
 
       // --- Mono → Paystack bank linking (optional in sandbox) ---
       type SettlementData = {
@@ -126,14 +137,12 @@ export const POST = withMiddleware<BusinessValidatorSchema>(
       // if (monoCode) {
       //   try {
       // 1. Exchange the sandbox code (copied from widget) for a Mono account ID
-      const { id: monoAccountId } =
-        await monoService.exchangeToken(monoCode);
-      console.log('monoAccountId', monoAccountId);
+      const { id: monoAccountId } = await monoService.exchangeToken(monoCode);
+      console.log("monoAccountId", monoAccountId);
 
       // 2. Fetch test bank account details from Mono
-      const accountDetails =
-        await monoService.getAccountDetails(monoAccountId);
-      console.log('accountDetails', accountDetails);
+      const accountDetails = await monoService.getAccountDetails(monoAccountId);
+      console.log("accountDetails", accountDetails);
 
       // 3. Create a Paystack subaccount with the test bank details
       const subaccount = await paystackService.createSubaccount({
@@ -207,7 +216,7 @@ export const POST = withMiddleware<BusinessValidatorSchema>(
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateBusinessValidatorSchema>(
+export const PUT = withMiddleware<UpdateBusinessValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
@@ -291,7 +300,7 @@ export const PUT = withMiddleware<UpdateBusinessValidatorSchema>(
  * @description Deletes the business for the authenticated user.
  * @auth bearer
  */
-export const DELETE = withMiddleware<unknown>(
+export const DELETE = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const user = request.user!;

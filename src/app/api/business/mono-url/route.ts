@@ -16,7 +16,7 @@ export const runtime = "nodejs";
  *              client via the widget's onSuccess callback — never as a URL redirect.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const user = request.user!;
@@ -25,7 +25,7 @@ export const GET = withMiddleware<unknown>(
         throw new ConflictException("You already have a business registered");
       }
 
-    //   const monoPublicKey = monoService.getPublicKey();
+      //   const monoPublicKey = monoService.getPublicKey();
       const response: ApiResponse<{ url: string }> = {
         status: 200,
         message: "Mono Connect public key retrieved successfully",

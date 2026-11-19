@@ -1,6 +1,9 @@
+import { slugParamValidator } from "@/backend/validators/index.validator";
+import type { z } from "zod";
 import {
   authMiddleware,
   bodyValidatorMiddleware,
+  pathParamValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import {
@@ -31,7 +34,11 @@ import type { ApiResponse, ProductDto } from "@/types";
  *              its slug, with its active options in the owner's order.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
@@ -47,7 +54,7 @@ export const GET = withMiddleware<unknown>(
         );
       }
 
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) {
         throw new NotFoundException("Product not found");
       }
@@ -70,7 +77,7 @@ export const GET = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );
 
 /**
@@ -83,7 +90,11 @@ export const GET = withMiddleware<unknown>(
  * @contentType multipart/form-data
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateProductValidatorSchema>(
+export const PUT = withMiddleware<
+  UpdateProductValidatorSchema,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
@@ -99,7 +110,7 @@ export const PUT = withMiddleware<UpdateProductValidatorSchema>(
         );
       }
 
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) {
         throw new NotFoundException("Product not found");
       }
@@ -144,5 +155,9 @@ export const PUT = withMiddleware<UpdateProductValidatorSchema>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateProductValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(slugParamValidator),
+    bodyValidatorMiddleware(updateProductValidatorSchema),
+  ],
 );

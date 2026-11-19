@@ -180,53 +180,19 @@ export class InternalServerErrorException extends HttpException {
 
 ### AuthRequest
 
-Every route handler receives an `AuthRequest` instead of a plain `NextRequest`. It carries parsed body, query params, path params, files, and the authenticated user (with their eagerly-loaded business and session record).
+The wrapper augments the request with raw inputs, validated values and product-specific
+transport or session fields. See [middleware types](src/backend/middleware/types.ts)
+for the complete interface.
 
-```typescript
-import type { Business, Session, User } from '@prisma/client';
-import { type NextRequest } from 'next/server';
-import type z from 'zod';
+| Channel | Raw field | Validated field |
+| --- | --- | --- |
+| Body | `parsedBody?: unknown` | `validatedData?: Body` |
+| Path | `parsedParams?: Record<string, string>` | `params?: Path` |
+| Query | `parsedQuery?: Record<string, string>` | `query?: Query` |
 
-export type MiddlewareResponse = {
-  message: string;
-  statusCode: number;
-  next: boolean;
-  redirect?: string;
-};
-
-export type MiddlewareFunction<B = unknown, Q = QueryParameters> = (
-  req: AuthRequest<B, Q>
-) => Promise<MiddlewareResponse>;
-
-// The full user object attached to every authenticated request
-export type AuthenticatedUser = User & {
-  business: Business | null;
-  session: Session;
-};
-
-export interface AuthRequest<B = unknown, Q = QueryParameters>
-  extends NextRequest {
-  parsedBody?: B;
-  query?: Q;
-  params?: Record<string, string>;
-  files?: Record<string, File>;
-  validatedData?: B;
-  user: AuthenticatedUser | null;
-  isExpired?: boolean;
-}
-
-export interface ValidationResult {
-  message?: string;
-  statusCode: number;
-  next: boolean;
-  validatedData?: unknown;
-  errors?: z.ZodError;
-}
-
-// Union of all query validator types across the app
-export type QueryParameters = BaseQueryValidatorSchema
-  & /* other per-domain query schemas */ Record<string, any>;
-```
+Validators set the validated fields only after parsing succeeds. Unused fields
+are absent. Reusable authentication middleware accepts all three type parameters or
+a `Pick` of the request fields it uses.
 
 ### API Response Shapes
 
@@ -279,173 +245,27 @@ const response: ApiResponse<ProductDto> = {
 
 ### `withMiddleware` — the route wrapper
 
-Every exported handler must be wrapped with `withMiddleware`. It:
+Use `withMiddleware<Body, Path, Query>(handler, middlewares)` for product handlers.
+Provide all three parameters and use `null` for unused channels. Derive the
+other types with `z.output<typeof schema>` or `z.infer<typeof schema>` and register
+each matching validator. Next.js supplies async route parameters. The wrapper
+awaits them into `parsedParams` and passes the validated path to the handler as
+`{ params: Path | undefined }`. It captures the URL query in `parsedQuery`.
 
-1. Resolves path params from Next.js `context.params`
-2. Parses query string into `request.query`
-3. Parses request body: JSON → `request.parsedBody`; `multipart/form-data` → `request.parsedBody` + `request.files`
-4. Runs each middleware function in sequence; short-circuits on the first `{ next: false }` response
-5. Calls the handler
-6. On any error, captures to Sentry and returns a JSON error response using the exception's `statusCode`
-7. Logs every request via `logRequest` after the response is generated
+JSON and multipart are parsed when a body validator runs, after preceding middleware. Raw-body routes can still read the original request stream.
 
-```typescript
-import { db } from '@/server/db';
-import { parseHttpError, logRequest } from '@/utils';
-import { HttpException, UnauthorizedException } from '@/utils/exceptions';
-import { NextResponse } from 'next/server';
-import * as Sentry from '@sentry/nextjs';
-import { type z } from 'zod';
-import type {
-  AuthRequest,
-  MiddlewareFunction,
-  MiddlewareResponse,
-  QueryParameters,
-} from './types';
-
-const getExternalUrl = (url: string) => {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL;
-  if (!baseUrl) return url;
-  try {
-    const parsedUrl = new URL(url);
-    const parsedBase = new URL(baseUrl);
-    return `${parsedBase.origin}${parsedUrl.pathname}${parsedUrl.search}`;
-  } catch {
-    return url;
-  }
-};
-
-export const withMiddleware = <B = unknown, Q = QueryParameters>(
-  handler: (
-    request: AuthRequest<B, Q>,
-    context: { params: Record<string, string> }
-  ) => Promise<Response>,
-  middlewares: MiddlewareFunction<B, Q>[]
-) => {
-  const executeRequest = async (
-    req: any,
-    context: { params: Promise<Record<string, string>> } | any
-  ) => {
-    const request = req as AuthRequest<B, Q>;
-    try {
-      const resolvedParams = await (context?.params ?? Promise.resolve({}));
-      request.params = resolvedParams;
-
-      const searchParams =
-        request.nextUrl?.searchParams || new URL(request.url).searchParams;
-      const query: Record<string, string> = {};
-      searchParams.forEach((value: string, key: string) => {
-        query[key] = value;
-      });
-      request.query = query as Q;
-
-      const contentType =
-        request.headers.get('content-type') ?? 'application/json';
-
-      if (contentType.includes('application/json')) {
-        const body = (await request.json().catch(() => null)) as B;
-        if (body) {
-          request.parsedBody = body;
-          request.files = {};
-        }
-      } else if (contentType.includes('multipart/form-data')) {
-        const formData = await request.formData();
-        const parsedBody: Record<string, unknown> = {};
-        const files: Record<string, File> = {};
-        for (const [key, value] of formData.entries()) {
-          if (value instanceof File) {
-            if (value.size > 0 && value.name) files[key] = value;
-          } else {
-            parsedBody[key] = value;
-          }
-        }
-        request.parsedBody = parsedBody as B;
-        request.files = files;
-      }
-    } catch (_error) {
-      // Silently handle parsing errors
-    }
-
-    try {
-      for (const middleware of middlewares) {
-        const result = await middleware(request);
-        if (!result.next) {
-          return NextResponse.json(
-            { message: result.message },
-            { status: result.statusCode || 400 }
-          );
-        }
-      }
-    } catch (error: any) {
-      Sentry.captureException(error, {
-        tags: { type: 'middleware_error' },
-        extra: {
-          url: getExternalUrl(request.url),
-          method: request.method,
-          params: request.params,
-          query: request.query,
-        },
-        user: request.user
-          ? { id: request.user.id, email: request.user.email ?? undefined }
-          : undefined,
-      });
-      const statusCode =
-        error instanceof HttpException ? error.statusCode : (error.statusCode ?? 500);
-      return NextResponse.json(
-        { message: parseHttpError(error) ?? 'Internal server error' },
-        { status: statusCode }
-      );
-    }
-
-    try {
-      return await handler(request, { params: request.params! });
-    } catch (error: any) {
-      Sentry.captureException(error, {
-        tags: { type: 'handler_error' },
-        extra: {
-          url: getExternalUrl(request.url),
-          method: request.method,
-          params: request.params,
-          query: request.query,
-          body: request.parsedBody,
-        },
-        user: request.user
-          ? { id: request.user.id, email: request.user.email ?? undefined }
-          : undefined,
-      });
-      const statusCode =
-        error instanceof HttpException ? error.statusCode : (error.statusCode ?? 500);
-      return NextResponse.json(
-        { message: parseHttpError(error) ?? 'Internal server error' },
-        { status: statusCode }
-      );
-    }
-  };
-
-  return async (req: any, context: any) => {
-    const startTime = Date.now();
-    const method = req.method;
-    const url = req.nextUrl
-      ? `${req.nextUrl.pathname}${req.nextUrl.search}`
-      : (() => {
-          const parsed = new URL(req.url);
-          return `${parsed.pathname}${parsed.search}`;
-        })();
-    const response = await executeRequest(req, context);
-    const duration = Date.now() - startTime;
-    logRequest(method, url, response.status, duration, (req as AuthRequest<B, Q>).parsedBody);
-    return response;
-  };
-};
-```
+The wrapper runs middleware in the order listed, stops on a refusal, catches
+unhandled errors and logs each request. Request logs omit the query string and
+redact sensitive payload fields. A framework-owned handler, such as the
+Auth.js catch-all, uses its framework entry point.
 
 ### `authMiddleware`
 
 Reads the Auth.js session JWT from the `sara-auth` httpOnly cookie (or `Authorization: Bearer <jwt>` for non-browser clients), then asks `authService` for the live `Session` row it names. Attaches the user record (with `business` and `session`) to `request.user`; throws `UnauthorizedException` when the JWT is missing, forged or expired, or the session was signed out.
 
 ```typescript
-export const authMiddleware = async <B = unknown, Q = QueryParameters>(
-  request: AuthRequest<B, Q>,
+export const authMiddleware = async <B, P, Q>(
+  request: AuthRequest<B, P, Q>,
 ): Promise<MiddlewareResponse> => {
   const session = await authService.sessionFromRequest(request).catch(() => null);
   if (!session) throw new UnauthorizedException("Unauthorized");
@@ -459,80 +279,14 @@ export const authMiddleware = async <B = unknown, Q = QueryParameters>(
 
 Same lookup, but never fails: `request.user` is the owner or `null`.
 
-### `queryValidatorMiddleware`
+### Validation middleware
 
-Parses and validates the URL query string against a Zod schema. Sets `request.query` to the parsed, type-safe value. Returns 422 on validation failure.
+- `pathParamValidatorMiddleware` parses `parsedParams` into `params`. Path outputs can include coerced numbers or other transformed values.
+- `queryValidatorMiddleware` parses `parsedQuery` into `query`.
+- `bodyValidatorMiddleware` parses `parsedBody` into `validatedData`. A multipart validator can receive uploaded files together with the text fields.
 
-```typescript
-export const queryValidatorMiddleware =
-  <Q extends z.ZodTypeAny>(schema: Q) =>
-  async (request: AuthRequest<unknown, z.infer<Q>>): Promise<MiddlewareResponse> => {
-    try {
-      const searchParams = request.nextUrl.searchParams;
-      const query: Record<string, string> = {};
-      searchParams.forEach((value, key) => { query[key] = value; });
-      const result = schema.safeParse(query);
-      if (!result.success) {
-        return {
-          message: `Invalid query parameter: ${result.error.issues[0]?.message}`,
-          statusCode: 422,
-          next: false,
-        };
-      }
-      request.query = result.data;
-    } catch (error) {
-      return { message: 'Error parsing query parameters', statusCode: 400, next: false };
-    }
-    return { message: '', statusCode: 200, next: true };
-  };
-```
-
-### `bodyValidatorMiddleware`
-
-Merges `request.parsedBody` and `request.files`, validates against a Zod schema, and attaches the result to `request.validatedData`. Returns 422 on failure.
-
-```typescript
-export const bodyValidatorMiddleware =
-  <B extends z.ZodTypeAny>(schema: B) =>
-  async (request: AuthRequest<z.infer<B>, unknown>): Promise<MiddlewareResponse> => {
-    const body = request.parsedBody ?? {};
-    const files = (request.files as Record<string, unknown>) ?? {};
-    const dataToValidate = { ...(body as Record<string, unknown>), ...files };
-    const result = schema.safeParse(dataToValidate);
-    if (result.success) {
-      request.validatedData = result.data;
-      return { message: '', statusCode: 200, next: true };
-    }
-    const firstError = result.error.issues[0];
-    const errorPath = firstError?.path.join('.');
-    const errorMessage = firstError?.message;
-    return {
-      message: errorPath ? `${errorPath}: ${errorMessage}` : (errorMessage ?? 'Validation failed'),
-      statusCode: 422,
-      next: false,
-    };
-  };
-```
-
-### `pathParamValidatorMiddleware`
-
-Validates `request.params` (path segments) against a Zod schema. Returns 422 on failure.
-
-```typescript
-export const pathParamValidatorMiddleware =
-  (schema: z.ZodObject<any>) =>
-  async (request: AuthRequest<any, any>): Promise<MiddlewareResponse> => {
-    const result = schema.safeParse(request.params ?? {});
-    if (result.success) return { message: '', statusCode: 200, next: true };
-    const firstError = result.error.issues[0];
-    const errorPath = firstError?.path.join('.');
-    return {
-      message: errorPath ? `${errorPath}: ${firstError?.message}` : (firstError?.message ?? ''),
-      statusCode: 422,
-      next: false,
-    };
-  };
-```
+Validation failures short-circuit with 422. Read the typed outputs without casts.
+A non-null assertion is valid only when the matching validator has run.
 
 ---
 
@@ -663,7 +417,7 @@ import { ConflictException, InternalServerErrorException, NotFoundException } fr
 import { NextResponse } from 'next/server';
 
 // POST — requires auth and body validation
-export const POST = withMiddleware<ResourceValidatorSchema>(
+export const POST = withMiddleware<ResourceValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
@@ -686,7 +440,7 @@ export const POST = withMiddleware<ResourceValidatorSchema>(
 );
 
 // GET — optional auth, query validation
-export const GET = withMiddleware<unknown, ResourceQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, ResourceQueryValidatorSchema>(
   async (request) => {
     try {
       const payload = request.query!;
@@ -732,7 +486,7 @@ import z from 'zod';
 
 const idParamSchema = z.object({ id: mongoIdValidator });
 
-export const GET = withMiddleware(
+export const GET = withMiddleware<null, z.output<typeof idParamSchema>, null>(
   async (request) => {
     const { id } = request.params!;
     const resource = await db.resource.findUnique({ where: { id } });
@@ -747,7 +501,7 @@ export const GET = withMiddleware(
   [optionalAuthMiddleware, pathParamValidatorMiddleware(idParamSchema)]
 );
 
-export const PUT = withMiddleware<UpdateResourceValidatorSchema>(
+export const PUT = withMiddleware<UpdateResourceValidatorSchema, z.output<typeof idParamSchema>, null>(
   async (request) => {
     const { id } = request.params!;
     const payload = request.validatedData!;
@@ -757,7 +511,7 @@ export const PUT = withMiddleware<UpdateResourceValidatorSchema>(
   [authMiddleware, pathParamValidatorMiddleware(idParamSchema), bodyValidatorMiddleware(updateResourceValidatorSchema)]
 );
 
-export const DELETE = withMiddleware(
+export const DELETE = withMiddleware<null, z.output<typeof idParamSchema>, null>(
   async (request) => {
     const { id } = request.params!;
     const user = request.user!;
@@ -1246,7 +1000,7 @@ Client (browser)
 src/middleware.ts (edge)
   │  Not a protected page route → NextResponse.next()
   ▼
-src/app/api/services/route.ts → export const POST = withMiddleware(handler, [authMiddleware, bodyValidatorMiddleware(serviceValidatorSchema)])
+src/app/api/services/route.ts → export const POST = withMiddleware<ServiceValidatorSchema, null, null>(handler, [authMiddleware, bodyValidatorMiddleware(serviceValidatorSchema)])
   │
   ├─ withMiddleware parses JSON body → request.parsedBody = { name, description, price }
   │
@@ -1412,7 +1166,7 @@ getBusyIntervals(business, date): Promise<{ start: Date; end: Date }[]> // [] if
 
 18. **Booking conflict checks are businessId-scoped, not serviceId-scoped.** A business is a single provider with a single calendar — two different services on the same business cannot run at the same time. Every overlap check (`POST /api/bookings`, the reschedule path in `PUT /api/bookings/[slug]`, and `getAvailableSlots`) filters by `businessId`.
 
-19. **Cron routes use a shared-secret check, not `authMiddleware`.** There is no user in a cron request. Routes like `GET /api/cron/booking-reminders` still use `withMiddleware(handler, [])` — an empty middleware array — for the usual JSON parsing/logging/error-mapping, but the handler itself compares the `Authorization` header against `env.CRON_SECRET` as its first step and throws `UnauthorizedException` on mismatch, rather than delegating that check to `authMiddleware`.
+19. **Cron routes use a shared-secret check, not `authMiddleware`.** There is no user in a cron request. Routes like `GET /api/cron/booking-reminders` still use `withMiddleware<null, null, null>(handler, [])` — an empty middleware array — for the usual JSON parsing/logging/error-mapping, but the handler itself compares the `Authorization` header against `env.CRON_SECRET` as its first step and throws `UnauthorizedException` on mismatch, rather than delegating that check to `authMiddleware`.
 
 20. **External integration calls are best-effort and non-fatal.** Atlas routing, Google Calendar sync, and notification emails are all side effects of a booking operation, never a precondition for it. A failure in any of them is logged and swallowed — it never fails the booking create/cancel/reschedule that triggered it.
 

@@ -3,10 +3,7 @@ import {
   bodyValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
-import {
-  productService,
-  type StockChange,
-} from "@/backend/services/product";
+import { productService, type StockChange } from "@/backend/services/product";
 import {
   stockAdjustValidatorSchema,
   type StockAdjustValidatorSchema,
@@ -29,7 +26,7 @@ import type { ApiResponse, ProductOptionDto } from "@/types";
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<StockAdjustValidatorSchema>(
+export const POST = withMiddleware<StockAdjustValidatorSchema, null, null>(
   async (request) => {
     try {
       const user = request.user!;
@@ -46,8 +43,7 @@ export const POST = withMiddleware<StockAdjustValidatorSchema>(
       }
 
       const { optionId, add, set } = request.validatedData!;
-      const change: StockChange =
-        add !== undefined ? { add } : { set: set! };
+      const change: StockChange = add !== undefined ? { add } : { set: set! };
 
       const option = await productService.adjustStock(
         business.id,

@@ -24,7 +24,7 @@ import { appBaseUrl } from "@/utils/url";
  *              get JSON.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => {
     const wantsPage =
       request.headers.get("accept")?.includes("text/html") ?? false;

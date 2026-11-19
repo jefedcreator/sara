@@ -12,14 +12,11 @@ import {
   requireAssistantOwner,
 } from "@/backend/services/assistant/http";
 import { assistantConversationIdSchema } from "@/backend/validators/assistant.validator";
-import type { assistantDraftValidatorSchema } from "@/backend/validators/assistant.validator";
 import { z } from "zod";
 
 export const runtime = "nodejs";
 
-const idParamSchema = z
-  .object({ id: assistantConversationIdSchema })
-  .strict();
+const idParamSchema = z.object({ id: assistantConversationIdSchema }).strict();
 
 /**
  * @body AssistantDraftValidatorSchema
@@ -27,11 +24,11 @@ const idParamSchema = z
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<z.infer<typeof assistantDraftValidatorSchema>>(
+export const POST = withMiddleware<null, z.output<typeof idParamSchema>, null>(
   async (request) => {
     const scope = await requireAssistantOwner(request);
     const { conversationId } = await readAssistantDraftInput(request);
-    const { id } = request.params! as { id: string };
+    const { id } = request.params!;
     await requireAssistantAction(scope, conversationId, id);
     const draft = await changeDraft(scope, id);
     return assistantResponse({

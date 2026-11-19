@@ -1,15 +1,10 @@
-import {
-  bodyValidatorMiddleware,
-  withMiddleware,
-} from "@/backend/middleware";
+import { bodyValidatorMiddleware, withMiddleware } from "@/backend/middleware";
 import { bookingService } from "@/backend/services/booking";
 import {
   publicBookingValidatorSchema,
   type PublicBookingValidatorSchema,
 } from "@/backend/validators/booking.validator";
-import {
-  InternalServerErrorException,
-} from "@/utils/exceptions";
+import { InternalServerErrorException } from "@/utils/exceptions";
 import { appBaseUrl } from "@/utils/url";
 import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/types";
@@ -23,7 +18,7 @@ export const runtime = "nodejs";
  * @contentType application/json
  * @auth none
  */
-export const POST = withMiddleware<PublicBookingValidatorSchema>(
+export const POST = withMiddleware<PublicBookingValidatorSchema, null, null>(
   async (request) => {
     try {
       const data = request.validatedData!;
@@ -40,10 +35,12 @@ export const POST = withMiddleware<PublicBookingValidatorSchema>(
           `${appBaseUrl()}/api/webhooks/paystack?b=${encodeURIComponent(booking.slug)}`,
       });
 
-      const response: ApiResponse<typeof result.booking & {
-        paymentUrl: string | null;
-        paymentReference: string;
-      }> = {
+      const response: ApiResponse<
+        typeof result.booking & {
+          paymentUrl: string | null;
+          paymentReference: string;
+        }
+      > = {
         status: 201,
         message: "Booking created successfully. Complete payment to confirm.",
         data: {

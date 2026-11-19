@@ -19,7 +19,7 @@ const DECIMAL = /^-?\d+(\.\d+)?$/;
 export function writeSchema(
   resource: AdminResource,
   mode: 'create' | 'update'
-): z.ZodTypeAny {
+): z.ZodType<Record<string, unknown>> {
   const shape: Record<string, z.ZodTypeAny> = {};
   const requiredJson: string[] = [];
   for (const field of resource.fields) {
@@ -44,8 +44,8 @@ export function writeSchema(
  * The list parameters (spec §6.5), parsed from query strings. Its output is
  * an `AdminListQuery`: `page` and `size` always set, the rest when given.
  */
-export function listQuerySchema(resource: AdminResource): z.ZodTypeAny {
-  const shape: Record<string, z.ZodTypeAny> = {
+export function listQuerySchema(resource: AdminResource) {
+  const pagination = {
     page: z
       .string()
       .optional()
@@ -60,11 +60,15 @@ export function listQuerySchema(resource: AdminResource): z.ZodTypeAny {
     sortBy: oneOf(resource.sortable).optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
   };
+  const filters: Record<string, z.ZodTypeAny> = {};
   for (const name of resource.filterable) {
     const field = resource.fields.find((item) => item.name === name);
-    shape[name] = filterSchema(field).optional();
+    filters[name] = filterSchema(field).optional();
   }
-  return z.object(shape).strict();
+  return z
+    .object({ ...filters, ...pagination })
+    .strict()
+    .transform((value): typeof value & Record<string, unknown> => value);
 }
 
 /** One field's wire value, with its list, null and optional wrappers. */
@@ -116,7 +120,7 @@ function filterSchema(field: AdminFieldMeta | undefined): z.ZodTypeAny {
   return z.string().min(1);
 }
 
-function oneOf(values: string[]): z.ZodTypeAny {
+function oneOf(values: string[]) {
   const [first, ...rest] = values;
   if (first === undefined) return z.never();
   return z.enum([first, ...rest]);

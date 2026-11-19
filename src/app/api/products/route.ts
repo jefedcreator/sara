@@ -33,7 +33,7 @@ import type { ApiResponse, ProductDto } from "@/types";
  * @contentType multipart/form-data
  * @auth bearer
  */
-export const POST = withMiddleware<ProductValidatorSchema>(
+export const POST = withMiddleware<ProductValidatorSchema, null, null>(
   async (request) => {
     try {
       const user = request.user!;
@@ -56,7 +56,11 @@ export const POST = withMiddleware<ProductValidatorSchema>(
       assertPhotoCount(photos.length);
 
       const photoUrls = await uploadPhotos(business.id, photos);
-      const product = await productService.create(business.id, input, photoUrls);
+      const product = await productService.create(
+        business.id,
+        input,
+        photoUrls,
+      );
 
       const response: ApiResponse<ProductDto> = {
         status: 201,
@@ -84,7 +88,7 @@ export const POST = withMiddleware<ProductValidatorSchema>(
  *              products.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown, ProductQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, ProductQueryValidatorSchema>(
   async (request) => {
     try {
       const user = request.user!;

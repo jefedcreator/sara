@@ -23,7 +23,7 @@ export const runtime = "nodejs";
  *              authenticated owner's business.
  * @auth bearer
  */
-export const POST = withMiddleware<LinkValidatorSchema>(
+export const POST = withMiddleware<LinkValidatorSchema, null, null>(
   async (request) => {
     try {
       const { token } = request.validatedData!;

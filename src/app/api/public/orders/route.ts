@@ -4,13 +4,18 @@ import {
   publicOrderValidatorSchema,
   type PublicOrderValidatorSchema,
 } from "@/backend/validators/order.validator";
-import { HttpException, InternalServerErrorException } from "@/utils/exceptions";
+import {
+  HttpException,
+  InternalServerErrorException,
+} from "@/utils/exceptions";
 import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/types";
 
 export const runtime = "nodejs";
 
-type CheckoutStarted = Awaited<ReturnType<typeof orderService.startCheckout>>["order"] & {
+type CheckoutStarted = Awaited<
+  ReturnType<typeof orderService.startCheckout>
+>["order"] & {
   paymentUrl: string;
   paymentReference: string;
 };
@@ -20,7 +25,7 @@ type CheckoutStarted = Awaited<ReturnType<typeof orderService.startCheckout>>["o
  * @description Public (unauthenticated) product checkout + Paystack payment
  *              init. Used by the checkout sheet on a product page.
  */
-export const POST = withMiddleware<PublicOrderValidatorSchema>(
+export const POST = withMiddleware<PublicOrderValidatorSchema, null, null>(
   async (request) => {
     try {
       const result = await orderService.startCheckout(request.validatedData!);

@@ -16,11 +16,12 @@ export const runtime = "nodejs";
  *              numbers the chat's business summary gives.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const business = request.user!.business;
-      if (!business) throw new NotFoundException("Business not found for this user");
+      if (!business)
+        throw new NotFoundException("Business not found for this user");
 
       const response: ApiResponse<DashboardData> = {
         status: 200,

@@ -1,3 +1,4 @@
+import { adminPathSchema, type AdminPath } from "@/backend/admin/middleware";
 import { createHandler, listHandler } from "@/backend/admin/handlers";
 import { adminPreflight, adminRoute } from "@/backend/admin/kit/access";
 import type { AdminListQuery, AdminWriteBody } from "@/backend/admin/kit/types";
@@ -8,7 +9,10 @@ import {
   adminListQueryMiddleware,
   adminResourceMiddleware,
 } from "@/backend/admin/middleware";
-import { withMiddleware } from "@/backend/middleware";
+import {
+  pathParamValidatorMiddleware,
+  withMiddleware,
+} from "@/backend/middleware";
 
 /**
  * @pathParams adminResourceParams
@@ -17,8 +21,9 @@ import { withMiddleware } from "@/backend/middleware";
  * @auth bearer
  */
 export const GET = adminRoute(
-  withMiddleware<unknown, AdminListQuery>(listHandler, [
+  withMiddleware<null, AdminPath, AdminListQuery>(listHandler, [
     adminAuthMiddleware,
+    pathParamValidatorMiddleware(adminPathSchema),
     adminResourceMiddleware,
     adminListQueryMiddleware,
   ]),
@@ -31,8 +36,9 @@ export const GET = adminRoute(
  * @auth bearer
  */
 export const POST = adminRoute(
-  withMiddleware<AdminWriteBody>(createHandler, [
+  withMiddleware<AdminWriteBody, AdminPath, null>(createHandler, [
     adminAuthMiddleware,
+    pathParamValidatorMiddleware(adminPathSchema),
     adminResourceMiddleware,
     adminCanMiddleware("create"),
     adminBodyMiddleware("create"),
@@ -42,4 +48,7 @@ export const POST = adminRoute(
 /**
  * @description CORS preflight for the admin API. Needs no token.
  */
-export const OPTIONS = adminPreflight;
+export const OPTIONS = withMiddleware<null, null, null>(
+  async (request) => adminPreflight(request),
+  [],
+);

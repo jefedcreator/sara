@@ -21,7 +21,11 @@ import {
 } from "@/utils/exceptions";
 import { type Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
-import type { ApiResponse, CreatedBooking, PaginatedApiResponse } from "@/types";
+import type {
+  ApiResponse,
+  CreatedBooking,
+  PaginatedApiResponse,
+} from "@/types";
 
 /**
  * @body BookingValidatorSchema
@@ -31,7 +35,7 @@ import type { ApiResponse, CreatedBooking, PaginatedApiResponse } from "@/types"
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<BookingValidatorSchema>(
+export const POST = withMiddleware<BookingValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
@@ -56,11 +60,17 @@ export const POST = withMiddleware<BookingValidatorSchema>(
           where: { id: booking.businessId },
           select: { latitude: true, longitude: true },
         });
-        if (businessCoords?.latitude != null && businessCoords?.longitude != null) {
+        if (
+          businessCoords?.latitude != null &&
+          businessCoords?.longitude != null
+        ) {
           try {
             const routeResult = await atlasService.route(
               { lat: payload.clientLat, lon: payload.clientLong },
-              { lat: Number(businessCoords.latitude), lon: Number(businessCoords.longitude) },
+              {
+                lat: Number(businessCoords.latitude),
+                lon: Number(businessCoords.longitude),
+              },
               "car",
             );
             await db.booking.update({
@@ -102,7 +112,7 @@ export const POST = withMiddleware<BookingValidatorSchema>(
  *              Supports search, pagination, and filtering by status or service.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown, BookingQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, BookingQueryValidatorSchema>(
   async (request) => {
     try {
       const payload = request.query!;

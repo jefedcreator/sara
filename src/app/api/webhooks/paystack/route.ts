@@ -37,7 +37,7 @@ export const runtime = "nodejs";
  *              3. Bookings: checks idempotency, validates the booking, then
  *                 atomically confirms it and creates a Payment record.
  */
-export const POST = withMiddleware<unknown>(async (request) => {
+export const POST = withMiddleware<null, null, null>(async (request) => {
   try {
     const rawBody = await request.text();
     const signature = request.headers.get("x-paystack-signature");
@@ -77,7 +77,7 @@ export const POST = withMiddleware<unknown>(async (request) => {
     if (isSerializationFailure(error)) {
       return NextResponse.json(
         { message: "Serialization conflict, please retry" },
-        { status: 500 }
+        { status: 500 },
       );
     }
     // Still return 200 to prevent Paystack from retrying endlessly
@@ -94,7 +94,7 @@ export const POST = withMiddleware<unknown>(async (request) => {
  *              with Paystack before following the `?b=<bookingSlug>`,
  *              `?o=<orderSlug>` or `?i=<invoicePublicId>` hint.
  */
-export const GET = withMiddleware<unknown>(async (request) => {
+export const GET = withMiddleware<null, null, null>(async (request) => {
   const url = new URL(request.url);
   const reference =
     url.searchParams.get("reference") || url.searchParams.get("trxref");
@@ -121,7 +121,10 @@ export const GET = withMiddleware<unknown>(async (request) => {
 
     if (existingPayment?.booking) {
       return NextResponse.redirect(
-        new URL(publicPath("booking", existingPayment.booking.publicId), baseUrl),
+        new URL(
+          publicPath("booking", existingPayment.booking.publicId),
+          baseUrl,
+        ),
       );
     }
 
@@ -133,7 +136,10 @@ export const GET = withMiddleware<unknown>(async (request) => {
 
     if (existingPayment?.invoice) {
       return NextResponse.redirect(
-        new URL(publicPath("invoice", existingPayment.invoice.publicId), baseUrl),
+        new URL(
+          publicPath("invoice", existingPayment.invoice.publicId),
+          baseUrl,
+        ),
       );
     }
 
@@ -462,36 +468,36 @@ async function processSuccessfulPayment(data: SuccessfulPaymentData) {
   }
 
   if (outcome === "cancelled") {
-      console.warn(
-        `[Paystack Webhook] Late payment for resold time; booking ${bookingId} cancelled. Ref: ${reference}`,
+    console.warn(
+      `[Paystack Webhook] Late payment for resold time; booking ${bookingId} cancelled. Ref: ${reference}`,
+    );
+    try {
+      await ownerNotifier.notify(
+        businessId,
+        `⚠️ ${booking.clientName ?? "A customer"} paid ${formatMoney(
+          amount / 100,
+          booking.business.currency,
+        )} for ${booking.service.name} (${whenText}), but that time was already booked. The booking is cancelled. Refund it from your Paystack dashboard.`,
       );
+    } catch (err) {
+      console.warn("[Paystack Webhook] Owner notification failed:", err);
+    }
+    const lateEmail = booking.clientEmail ?? customer.email;
+    if (lateEmail) {
       try {
-        await ownerNotifier.notify(
-          businessId,
-          `⚠️ ${booking.clientName ?? "A customer"} paid ${formatMoney(
-            amount / 100,
-            booking.business.currency,
-          )} for ${booking.service.name} (${whenText}), but that time was already booked. The booking is cancelled. Refund it from your Paystack dashboard.`,
-        );
+        await emailService.sendBookingCancellationEmail({
+          to: lateEmail,
+          business: booking.business,
+          serviceName: booking.service.name,
+          serviceSlug: booking.service.slug,
+          startTime: booking.startTime,
+          span,
+        });
       } catch (err) {
-        console.warn("[Paystack Webhook] Owner notification failed:", err);
+        console.warn("[Paystack Webhook] Cancellation email failed:", err);
       }
-      const lateEmail = booking.clientEmail ?? customer.email;
-      if (lateEmail) {
-        try {
-          await emailService.sendBookingCancellationEmail({
-            to: lateEmail,
-            business: booking.business,
-            serviceName: booking.service.name,
-            serviceSlug: booking.service.slug,
-            startTime: booking.startTime,
-            span,
-          });
-        } catch (err) {
-          console.warn("[Paystack Webhook] Cancellation email failed:", err);
-        }
-      }
-      return { booking, outcome: "cancelled" as const };
+    }
+    return { booking, outcome: "cancelled" as const };
   }
 
   console.log(
@@ -609,4 +615,3 @@ async function processSuccessfulPayment(data: SuccessfulPaymentData) {
 
 const handleChargeSuccess = (event: PaystackWebhookEvent) =>
   processSuccessfulPayment(event.data);
-

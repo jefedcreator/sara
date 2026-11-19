@@ -1,6 +1,9 @@
+import { slugParamValidator } from "@/backend/validators/index.validator";
+import type { z } from "zod";
 import {
   authMiddleware,
   bodyValidatorMiddleware,
+  pathParamValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import {
@@ -31,12 +34,16 @@ import { resolveDocumentLines } from "@/backend/services/lines";
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateReceiptValidatorSchema>(
+export const PUT = withMiddleware<
+  UpdateReceiptValidatorSchema,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const payload = request.validatedData!;
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
 
       const existingReceipt = await db.receipt.findUnique({
         where: { slug },
@@ -162,7 +169,10 @@ export const PUT = withMiddleware<UpdateReceiptValidatorSchema>(
 
         pdfUrl = uploadResult.secure_url;
       } catch (error) {
-        console.error(`Failed to generate or upload receipt PDF for ${receipt.id}:`, error);
+        console.error(
+          `Failed to generate or upload receipt PDF for ${receipt.id}:`,
+          error,
+        );
       }
 
       // Update receipt with potentially new URL (if public_id handling differs)
@@ -193,7 +203,11 @@ export const PUT = withMiddleware<UpdateReceiptValidatorSchema>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateReceiptValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(slugParamValidator),
+    bodyValidatorMiddleware(updateReceiptValidatorSchema),
+  ],
 );
 
 /**
@@ -201,11 +215,15 @@ export const PUT = withMiddleware<UpdateReceiptValidatorSchema>(
  * @description Deletes an existing receipt for the authenticated user's business.
  * @auth bearer
  */
-export const DELETE = withMiddleware<unknown>(
+export const DELETE = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
 
       const receipt = await db.receipt.findUnique({
         where: { slug },
@@ -240,7 +258,7 @@ export const DELETE = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );
 
 /**
@@ -248,11 +266,15 @@ export const DELETE = withMiddleware<unknown>(
  * @description Retrieves a single receipt by slug for the authenticated user's business.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
 
       const receipt = await db.receipt.findUnique({
         where: { slug },
@@ -283,5 +305,5 @@ export const GET = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );

@@ -1,6 +1,9 @@
+import { slugParamValidator } from "@/backend/validators/index.validator";
+import type { z } from "zod";
 import {
   authMiddleware,
   bodyValidatorMiddleware,
+  pathParamValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import { orderService } from "@/backend/services/order";
@@ -23,7 +26,11 @@ import type { ApiResponse, OrderDto } from "@/types";
  *              slug, with its lines, customer and linked documents.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
@@ -39,7 +46,7 @@ export const GET = withMiddleware<unknown>(
         );
       }
 
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) {
         throw new NotFoundException("Order not found");
       }
@@ -62,7 +69,7 @@ export const GET = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );
 
 /**
@@ -73,7 +80,11 @@ export const GET = withMiddleware<unknown>(
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateOrderValidatorSchema>(
+export const PUT = withMiddleware<
+  UpdateOrderValidatorSchema,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
@@ -89,7 +100,7 @@ export const PUT = withMiddleware<UpdateOrderValidatorSchema>(
         );
       }
 
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) {
         throw new NotFoundException("Order not found");
       }
@@ -116,5 +127,9 @@ export const PUT = withMiddleware<UpdateOrderValidatorSchema>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateOrderValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(slugParamValidator),
+    bodyValidatorMiddleware(updateOrderValidatorSchema),
+  ],
 );

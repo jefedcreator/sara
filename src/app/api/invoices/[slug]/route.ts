@@ -1,6 +1,9 @@
+import { slugParamValidator } from "@/backend/validators/index.validator";
+import type { z } from "zod";
 import {
   authMiddleware,
   bodyValidatorMiddleware,
+  pathParamValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import {
@@ -26,12 +29,16 @@ import { NextResponse } from "next/server";
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateInvoiceValidatorSchema>(
+export const PUT = withMiddleware<
+  UpdateInvoiceValidatorSchema,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const payload = request.validatedData!;
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
 
       const invoice = await db.invoice.findUnique({
         where: { slug },
@@ -68,7 +75,11 @@ export const PUT = withMiddleware<UpdateInvoiceValidatorSchema>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateInvoiceValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(slugParamValidator),
+    bodyValidatorMiddleware(updateInvoiceValidatorSchema),
+  ],
 );
 
 /**
@@ -76,11 +87,15 @@ export const PUT = withMiddleware<UpdateInvoiceValidatorSchema>(
  * @description Deletes an existing invoice for the authenticated user's business.
  * @auth bearer
  */
-export const DELETE = withMiddleware<unknown>(
+export const DELETE = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
 
       const invoice = await db.invoice.findUnique({
         where: { slug },
@@ -115,7 +130,7 @@ export const DELETE = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );
 
 /**
@@ -123,11 +138,15 @@ export const DELETE = withMiddleware<unknown>(
  * @description Retrieves a single invoice by slug for the authenticated user's business.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
 
       const invoice = await db.invoice.findUnique({
         where: { slug },
@@ -176,5 +195,5 @@ export const GET = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );

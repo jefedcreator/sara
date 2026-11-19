@@ -22,7 +22,11 @@ import {
 } from "@/utils/exceptions";
 import { Prisma, type Receipt } from "@prisma/client";
 import { NextResponse } from "next/server";
-import type { ApiResponse, ReceiptListItem, PaginatedApiResponse } from "@/types";
+import type {
+  ApiResponse,
+  ReceiptListItem,
+  PaginatedApiResponse,
+} from "@/types";
 
 /**
  * @body ReceiptValidatorSchema
@@ -30,7 +34,7 @@ import type { ApiResponse, ReceiptListItem, PaginatedApiResponse } from "@/types
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<ReceiptValidatorSchema>(
+export const POST = withMiddleware<ReceiptValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
@@ -96,7 +100,7 @@ export const POST = withMiddleware<ReceiptValidatorSchema>(
  * @description Retrieves receipts for the authenticated user's business. Supports search, pagination, and filtering.
  * @auth bearer
  */
-export const GET = withMiddleware<ReceiptQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, ReceiptQueryValidatorSchema>(
   async (request) => {
     try {
       const payload = request.query!;

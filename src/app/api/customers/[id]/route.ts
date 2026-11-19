@@ -1,6 +1,8 @@
+import { z } from "zod";
 import {
   authMiddleware,
   bodyValidatorMiddleware,
+  pathParamValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import { customerService } from "@/backend/services/customer";
@@ -17,13 +19,15 @@ import type { Customer } from "@prisma/client";
 import { NextResponse } from "next/server";
 import type { ApiResponse, CustomerDetail } from "@/types";
 
+const routePathSchema = z.object({ id: z.string() });
+
 /**
  * @pathParams id
  * @description Retrieves one customer with their spent and owed totals and a
  *              newest-first timeline of bookings, invoices and receipts.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, z.output<typeof routePathSchema>, null>(
   async (request, { params }) => {
     try {
       const business = request.user!.business;
@@ -31,7 +35,7 @@ export const GET = withMiddleware<unknown>(
         throw new NotFoundException("Business not found for this user");
       }
 
-      const { id } = params;
+      const { id } = params!;
       if (!id) {
         throw new NotFoundException("Customer not found");
       }
@@ -52,7 +56,7 @@ export const GET = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(routePathSchema)],
 );
 
 /**
@@ -63,7 +67,11 @@ export const GET = withMiddleware<unknown>(
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateCustomerValidatorSchema>(
+export const PUT = withMiddleware<
+  UpdateCustomerValidatorSchema,
+  z.output<typeof routePathSchema>,
+  null
+>(
   async (request, { params }) => {
     try {
       const business = request.user!.business;
@@ -71,7 +79,7 @@ export const PUT = withMiddleware<UpdateCustomerValidatorSchema>(
         throw new NotFoundException("Business not found for this user");
       }
 
-      const { id } = params;
+      const { id } = params!;
       if (!id) {
         throw new NotFoundException("Customer not found");
       }
@@ -98,5 +106,9 @@ export const PUT = withMiddleware<UpdateCustomerValidatorSchema>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateCustomerValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(routePathSchema),
+    bodyValidatorMiddleware(updateCustomerValidatorSchema),
+  ],
 );

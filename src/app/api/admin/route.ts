@@ -8,10 +8,13 @@ import { withMiddleware } from "@/backend/middleware";
  * @auth bearer
  */
 export const GET = adminRoute(
-  withMiddleware(manifestHandler, [adminAuthMiddleware]),
+  withMiddleware<null, null, null>(manifestHandler, [adminAuthMiddleware]),
 );
 
 /**
  * @description CORS preflight for the admin API. Needs no token.
  */
-export const OPTIONS = adminPreflight;
+export const OPTIONS = withMiddleware<null, null, null>(
+  async (request) => adminPreflight(request),
+  [],
+);

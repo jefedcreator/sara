@@ -18,7 +18,7 @@ export const runtime = "nodejs";
  * @contentType application/json, multipart/form-data
  * @auth bearer
  */
-export const POST = withMiddleware<unknown>(
+export const POST = withMiddleware<null, null, null>(
   async (request) => {
     // The body is read by hand, not by bodyValidatorMiddleware: it is bounded
     // before parsing and may carry one audio file. Auth runs first, so an

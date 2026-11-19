@@ -22,7 +22,7 @@ import type { CustomerListItem, PaginatedApiResponse } from "@/types";
  *              name, phone or email and sorted by most recent activity.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown, CustomerQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, CustomerQueryValidatorSchema>(
   async (request) => {
     try {
       const business = request.user!.business;

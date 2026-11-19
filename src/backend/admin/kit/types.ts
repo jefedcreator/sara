@@ -1,3 +1,6 @@
+import type { z } from 'zod';
+import type { listQuerySchema, writeSchema } from './schema';
+
 import type { AdminRegistry, ResourceHooks } from './policy';
 
 // ─── The contract (spec §6.2–6.3) ──────────────────────────────────────────────
@@ -79,16 +82,9 @@ export type AdminRecord = Record<string, unknown> & {
 
 // ─── Requests ──────────────────────────────────────────────────────────────────
 
-export type AdminWriteBody = Record<string, unknown>;
+export type AdminWriteBody = z.output<ReturnType<typeof writeSchema>>;
 
-export type AdminListQuery = {
-  page: number;
-  size: number;
-  query?: string;
-  sortBy?: string;
-  sortOrder?: 'asc' | 'desc';
-  [filter: string]: unknown;
-};
+export type AdminListQuery = z.output<ReturnType<typeof listQuerySchema>>;
 
 // ─── Resolved registry ─────────────────────────────────────────────────────────
 

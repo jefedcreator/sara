@@ -6,14 +6,11 @@ import type { ApiResponse } from "@/types";
 import { HttpException } from "@/utils/exceptions";
 import { analyticsHandler } from "../handlers";
 import type * as AnalyticsKit from "../kit/analytics";
-import {
-  readAnalytics,
-  type AdminAnalytics,
-  type AnalyticsDays,
-} from "../kit/analytics";
+import { readAnalytics, type AdminAnalytics } from "../kit/analytics";
 import {
   adminAnalyticsQueryMiddleware,
   adminAuthMiddleware,
+  type AdminAnalyticsQuery,
 } from "../middleware";
 
 const env = vi.hoisted(
@@ -65,7 +62,8 @@ describe("adminAnalyticsQueryMiddleware", () => {
   it("middleware sets request.query for days=30", async () => {
     const request = new NextRequest(
       "https://sara.test/api/admin/analytics?days=30",
-    ) as AuthRequest<unknown, { days: AnalyticsDays }>;
+    ) as AuthRequest<null, null, AdminAnalyticsQuery>;
+    request.parsedQuery = Object.fromEntries(request.nextUrl.searchParams);
     const result = await adminAnalyticsQueryMiddleware(request);
     expect(result.next).toBe(true);
     expect(request.query).toEqual({ days: 30 });
@@ -74,7 +72,8 @@ describe("adminAnalyticsQueryMiddleware", () => {
   it("…answers 422 'Invalid query parameter: days' for days=5", async () => {
     const request = new NextRequest(
       "https://sara.test/api/admin/analytics?days=5",
-    ) as AuthRequest<unknown, { days: AnalyticsDays }>;
+    ) as AuthRequest<null, null, AdminAnalyticsQuery>;
+    request.parsedQuery = Object.fromEntries(request.nextUrl.searchParams);
     const result = await adminAnalyticsQueryMiddleware(request);
     expect(result.next).toBe(false);
     if (result.next) return;
@@ -85,7 +84,8 @@ describe("adminAnalyticsQueryMiddleware", () => {
   it("…names x for days=7&x=1", async () => {
     const request = new NextRequest(
       "https://sara.test/api/admin/analytics?days=7&x=1",
-    ) as AuthRequest<unknown, { days: AnalyticsDays }>;
+    ) as AuthRequest<null, null, AdminAnalyticsQuery>;
+    request.parsedQuery = Object.fromEntries(request.nextUrl.searchParams);
     const result = await adminAnalyticsQueryMiddleware(request);
     expect(result.next).toBe(false);
     if (result.next) return;
@@ -99,7 +99,7 @@ describe("analyticsHandler", () => {
     vi.mocked(readAnalytics).mockResolvedValueOnce(mockAnalyticsData);
     const request = {
       query: { days: 30 },
-    } as AuthRequest<unknown, { days: AnalyticsDays }>;
+    } as AuthRequest<null, null, AdminAnalyticsQuery>;
 
     const response = await analyticsHandler(request);
     expect(response.status).toBe(200);
@@ -116,9 +116,9 @@ describe("analyticsHandler", () => {
     vi.mocked(readAnalytics).mockRejectedValueOnce(
       new HttpException("Google Analytics quota exceeded", 502),
     );
-    const route = withMiddleware<unknown, { days: AnalyticsDays }>(
+    const route = withMiddleware<null, null, AdminAnalyticsQuery>(
       analyticsHandler,
-      [],
+      [adminAnalyticsQueryMiddleware],
     );
 
     const response = await route(
@@ -135,7 +135,7 @@ describe("analyticsHandler", () => {
 describe("order of refusal", () => {
   it("a bad token is 401 and admin-off is 404 before days is looked at", async () => {
     const runPipeline = async (
-      request: AuthRequest<unknown, { days: AnalyticsDays }>,
+      request: AuthRequest<null, null, AdminAnalyticsQuery>,
     ) => {
       const auth = await adminAuthMiddleware(request);
       if (!auth.next) return auth;
@@ -146,7 +146,7 @@ describe("order of refusal", () => {
     const badTokenRequest = new NextRequest(
       "https://sara.test/api/admin/analytics?days=bogus",
       { headers: { authorization: "Bearer wrong-token" } },
-    ) as AuthRequest<unknown, { days: AnalyticsDays }>;
+    ) as AuthRequest<null, null, AdminAnalyticsQuery>;
     const badToken = await runPipeline(badTokenRequest);
     expect(badToken.next).toBe(false);
     if (badToken.next) return;
@@ -161,7 +161,7 @@ describe("order of refusal", () => {
           authorization: "Bearer k3J9xQ2mV8pL4wR7tY1uZ6aB0cD5eF9gH2iJ8kL3mN4=",
         },
       },
-    ) as AuthRequest<unknown, { days: AnalyticsDays }>;
+    ) as AuthRequest<null, null, AdminAnalyticsQuery>;
     const adminOff = await runPipeline(adminOffRequest);
     expect(adminOff.next).toBe(false);
     if (adminOff.next) return;

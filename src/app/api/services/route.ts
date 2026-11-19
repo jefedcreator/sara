@@ -20,7 +20,11 @@ import {
 import { Prisma, type Service } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { serviceService } from "@/backend/services/service";
-import type { ApiResponse, ServiceListItem, PaginatedApiResponse } from "@/types";
+import type {
+  ApiResponse,
+  ServiceListItem,
+  PaginatedApiResponse,
+} from "@/types";
 
 /**
  * @body ServiceValidatorSchema
@@ -28,7 +32,7 @@ import type { ApiResponse, ServiceListItem, PaginatedApiResponse } from "@/types
  * @contentType multipart/form-data
  * @auth bearer
  */
-export const POST = withMiddleware<ServiceValidatorSchema>(
+export const POST = withMiddleware<ServiceValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
@@ -46,10 +50,19 @@ export const POST = withMiddleware<ServiceValidatorSchema>(
       }
 
       const { image, ...input } = payload;
-      const imageUrl = image instanceof File
-        ? (await cloudinaryService.uploadFile(image, { folder: `sara/${business.id}/services` })).secure_url
-        : null;
-      const serviceResult = await serviceService.create(business.id, input, imageUrl);
+      const imageUrl =
+        image instanceof File
+          ? (
+              await cloudinaryService.uploadFile(image, {
+                folder: `sara/${business.id}/services`,
+              })
+            ).secure_url
+          : null;
+      const serviceResult = await serviceService.create(
+        business.id,
+        input,
+        imageUrl,
+      );
 
       const response: ApiResponse<Service> = {
         status: 201,
@@ -73,7 +86,7 @@ export const POST = withMiddleware<ServiceValidatorSchema>(
  * @description Retrieves services for the authenticated user's business. Supports search, pagination, and filtering.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown, ServiceQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, ServiceQueryValidatorSchema>(
   async (request) => {
     try {
       const payload = request.query!;

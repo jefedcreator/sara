@@ -4,8 +4,14 @@ import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/types";
 import type { AtlasRouteResult } from "@/types/atlas";
 import { withMiddleware } from "@/backend/middleware";
-import { optionalAuthMiddleware, bodyValidatorMiddleware } from "@/backend/middleware";
-import { atlasRouteBodyValidatorSchema, type AtlasRouteBodyValidatorSchema } from "@/backend/validators/atlas.validator";
+import {
+  optionalAuthMiddleware,
+  bodyValidatorMiddleware,
+} from "@/backend/middleware";
+import {
+  atlasRouteBodyValidatorSchema,
+  type AtlasRouteBodyValidatorSchema,
+} from "@/backend/validators/atlas.validator";
 
 /**
  * @body AtlasRouteBodyValidatorSchema
@@ -13,7 +19,7 @@ import { atlasRouteBodyValidatorSchema, type AtlasRouteBodyValidatorSchema } fro
  *              GeoJSON geometry, and turn-by-turn instructions.
  * @contentType application/json
  */
-export const POST = withMiddleware<AtlasRouteBodyValidatorSchema>(
+export const POST = withMiddleware<AtlasRouteBodyValidatorSchema, null, null>(
   async (request) => {
     try {
       const body = request.validatedData!;
@@ -39,5 +45,8 @@ export const POST = withMiddleware<AtlasRouteBodyValidatorSchema>(
       );
     }
   },
-  [optionalAuthMiddleware, bodyValidatorMiddleware(atlasRouteBodyValidatorSchema)],
+  [
+    optionalAuthMiddleware,
+    bodyValidatorMiddleware(atlasRouteBodyValidatorSchema),
+  ],
 );

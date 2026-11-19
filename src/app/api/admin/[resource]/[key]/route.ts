@@ -1,3 +1,4 @@
+import { adminPathSchema, type AdminPath } from "@/backend/admin/middleware";
 import {
   readHandler,
   removeHandler,
@@ -11,7 +12,10 @@ import {
   adminCanMiddleware,
   adminResourceMiddleware,
 } from "@/backend/admin/middleware";
-import { withMiddleware } from "@/backend/middleware";
+import {
+  pathParamValidatorMiddleware,
+  withMiddleware,
+} from "@/backend/middleware";
 
 /**
  * @pathParams adminRecordParams
@@ -19,7 +23,11 @@ import { withMiddleware } from "@/backend/middleware";
  * @auth bearer
  */
 export const GET = adminRoute(
-  withMiddleware(readHandler, [adminAuthMiddleware, adminResourceMiddleware]),
+  withMiddleware<null, AdminPath, null>(readHandler, [
+    adminAuthMiddleware,
+    pathParamValidatorMiddleware(adminPathSchema),
+    adminResourceMiddleware,
+  ]),
 );
 
 /**
@@ -29,8 +37,9 @@ export const GET = adminRoute(
  * @auth bearer
  */
 export const PUT = adminRoute(
-  withMiddleware<AdminWriteBody>(updateHandler, [
+  withMiddleware<AdminWriteBody, AdminPath, null>(updateHandler, [
     adminAuthMiddleware,
+    pathParamValidatorMiddleware(adminPathSchema),
     adminResourceMiddleware,
     adminCanMiddleware("update"),
     adminBodyMiddleware("update"),
@@ -43,8 +52,9 @@ export const PUT = adminRoute(
  * @auth bearer
  */
 export const DELETE = adminRoute(
-  withMiddleware(removeHandler, [
+  withMiddleware<null, AdminPath, null>(removeHandler, [
     adminAuthMiddleware,
+    pathParamValidatorMiddleware(adminPathSchema),
     adminResourceMiddleware,
     adminCanMiddleware("delete"),
   ]),
@@ -53,4 +63,7 @@ export const DELETE = adminRoute(
 /**
  * @description CORS preflight for the admin API. Needs no token.
  */
-export const OPTIONS = adminPreflight;
+export const OPTIONS = withMiddleware<null, null, null>(
+  async (request) => adminPreflight(request),
+  [],
+);

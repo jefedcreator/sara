@@ -24,7 +24,7 @@ import type { OrderDto, PaginatedApiResponse } from "@/types";
  *              and ready queue. Unpaid checkouts are never listed.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown, OrderQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, OrderQueryValidatorSchema>(
   async (request) => {
     try {
       const user = request.user!;

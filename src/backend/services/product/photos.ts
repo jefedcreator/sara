@@ -7,7 +7,9 @@ import { UnprocessableEntityException } from "@/utils/exceptions";
  * Every `photos` entry in the multipart body, in the order the owner picked.
  * Read from the whole form: `bodyValidatorMiddleware` keeps one file per key.
  */
-export function photosFrom(request: AuthRequest<unknown, unknown>): File[] {
+export function photosFrom(
+  request: Pick<AuthRequest, "files" | "rawFormData">,
+): File[] {
   return (request.rawFormData?.getAll("photos") ?? []).filter(
     (entry): entry is File =>
       entry instanceof File && entry.size > 0 && entry.name !== "",

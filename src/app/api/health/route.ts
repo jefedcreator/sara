@@ -14,7 +14,7 @@ interface HealthData {
  *              are up. It exposes no account data.
  * @auth none
  */
-export const GET = withMiddleware(async () => {
+export const GET = withMiddleware<null, null, null>(async () => {
   const response: ApiResponse<HealthData> = {
     status: 200,
     message: "Healthy",

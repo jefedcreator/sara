@@ -1,4 +1,9 @@
-import { authMiddleware, withMiddleware } from "@/backend/middleware";
+import { z } from "zod";
+import {
+  authMiddleware,
+  pathParamValidatorMiddleware,
+  withMiddleware,
+} from "@/backend/middleware";
 import { db } from "@/server/db";
 import {
   ForbiddenException,
@@ -8,6 +13,8 @@ import {
 import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/types";
 
+const routePathSchema = z.object({ id: z.string() });
+
 /**
  * @pathParams id
  * @description Deletes a one-off closure by id. Uses the cuid `id` rather
@@ -16,11 +23,15 @@ import type { ApiResponse } from "@/types";
  *              unjustified complexity.
  * @auth bearer
  */
-export const DELETE = withMiddleware<unknown>(
+export const DELETE = withMiddleware<
+  null,
+  z.output<typeof routePathSchema>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { id } = params;
+      const { id } = params!;
 
       if (!id) {
         throw new NotFoundException("Closure not found");
@@ -54,5 +65,5 @@ export const DELETE = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(routePathSchema)],
 );

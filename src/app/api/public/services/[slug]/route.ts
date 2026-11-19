@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import {
   pathParamValidatorMiddleware,
   queryValidatorMiddleware,
@@ -22,10 +23,14 @@ export const runtime = "nodejs";
  *              DAILY: ?date&units (pickup times). Used by the booking page.
  * @auth none
  */
-export const GET = withMiddleware<unknown, ServiceDetailQueryValidatorSchema>(
+export const GET = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  ServiceDetailQueryValidatorSchema
+>(
   async (request) => {
     try {
-      const { slug } = request.params! as { slug: string };
+      const { slug } = request.params!;
       const query = request.query!;
       const service = await catalogService.getPublicService(slug, {
         date: query.date ?? new Date().toISOString().split("T")[0]!,

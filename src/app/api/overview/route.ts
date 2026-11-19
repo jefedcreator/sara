@@ -23,17 +23,11 @@ const overviewQuerySchema = z
     serviceId: z.string().optional(),
     from: z
       .string()
-      .regex(
-        /^\d{4}-\d{2}-\d{2}$/,
-        "from must be in YYYY-MM-DD format",
-      )
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "from must be in YYYY-MM-DD format")
       .optional(),
     to: z
       .string()
-      .regex(
-        /^\d{4}-\d{2}-\d{2}$/,
-        "to must be in YYYY-MM-DD format",
-      )
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "to must be in YYYY-MM-DD format")
       .optional(),
   })
   .strict();
@@ -61,7 +55,7 @@ type OverviewResponse = RevenueOverview & {
  *
  * @auth bearer
  */
-export const GET = withMiddleware<unknown, OverviewQuerySchema>(
+export const GET = withMiddleware<null, null, OverviewQuerySchema>(
   async (request) => {
     try {
       const query = request.query!;
@@ -78,7 +72,10 @@ export const GET = withMiddleware<unknown, OverviewQuerySchema>(
         );
       }
 
-      const overview = await dashboardService.revenueByService(business.id, query);
+      const overview = await dashboardService.revenueByService(
+        business.id,
+        query,
+      );
 
       const response: ApiResponse<OverviewResponse> = {
         status: 200,

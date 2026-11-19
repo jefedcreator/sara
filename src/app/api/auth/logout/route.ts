@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 /**
  * @description Revokes the current session, clears its cookie and redirects to the home page. Succeeds whether or not a session was present.
  */
-export const POST = withMiddleware<unknown>(async (request) => {
+export const POST = withMiddleware<null, null, null>(async (request) => {
   await authService.signOut(request);
 
   const response = NextResponse.redirect(new URL("/", publicOrigin(request)), {

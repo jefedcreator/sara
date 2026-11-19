@@ -23,7 +23,11 @@ import {
 } from "@/utils/exceptions";
 import { Prisma, type Invoice } from "@prisma/client";
 import { NextResponse } from "next/server";
-import type { ApiResponse, InvoiceListItem, PaginatedApiResponse } from "@/types";
+import type {
+  ApiResponse,
+  InvoiceListItem,
+  PaginatedApiResponse,
+} from "@/types";
 
 /**
  * @body InvoiceValidatorSchema
@@ -31,7 +35,7 @@ import type { ApiResponse, InvoiceListItem, PaginatedApiResponse } from "@/types
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<InvoiceValidatorSchema>(
+export const POST = withMiddleware<InvoiceValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
@@ -76,7 +80,10 @@ export const POST = withMiddleware<InvoiceValidatorSchema>(
       const response: ApiResponse<Invoice & { shareUrl: string }> = {
         status: 201,
         message: "Invoice created successfully",
-        data: { ...invoicedata, shareUrl: publicLink("invoice", invoicedata.publicId) },
+        data: {
+          ...invoicedata,
+          shareUrl: publicLink("invoice", invoicedata.publicId),
+        },
       };
 
       return NextResponse.json(response, { status: 201 });
@@ -96,7 +103,7 @@ export const POST = withMiddleware<InvoiceValidatorSchema>(
  * @description Retrieves invoices for the authenticated user's business. Supports search, pagination, and filtering.
  * @auth bearer
  */
-export const GET = withMiddleware<InvoiceQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, InvoiceQueryValidatorSchema>(
   async (request) => {
     try {
       const payload = request.query!;
@@ -185,11 +192,11 @@ export const GET = withMiddleware<InvoiceQueryValidatorSchema>(
       const include = invoiceListInclude;
 
       if (payload.all) {
-        const data = (await db.invoice.findMany({
+        const data = await db.invoice.findMany({
           where,
           include,
           orderBy,
-        }));
+        });
 
         const response: PaginatedApiResponse<InvoiceListItem[]> = {
           status: 200,

@@ -4,14 +4,20 @@ import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/types";
 import type { AtlasGeocodeResult } from "@/types/atlas";
 import { withMiddleware } from "@/backend/middleware";
-import { optionalAuthMiddleware, queryValidatorMiddleware } from "@/backend/middleware";
-import { atlasReverseQueryValidatorSchema, type AtlasReverseQueryValidatorSchema } from "@/backend/validators/atlas.validator";
+import {
+  optionalAuthMiddleware,
+  queryValidatorMiddleware,
+} from "@/backend/middleware";
+import {
+  atlasReverseQueryValidatorSchema,
+  type AtlasReverseQueryValidatorSchema,
+} from "@/backend/validators/atlas.validator";
 
 /**
  * @queryParams AtlasReverseQueryValidatorSchema
  * @description Proxy to Atlas reverse-geocode. Converts coordinates to address.
  */
-export const GET = withMiddleware<AtlasReverseQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, AtlasReverseQueryValidatorSchema>(
   async (request) => {
     try {
       const payload = request.query!;
@@ -36,5 +42,8 @@ export const GET = withMiddleware<AtlasReverseQueryValidatorSchema>(
       );
     }
   },
-  [optionalAuthMiddleware, queryValidatorMiddleware(atlasReverseQueryValidatorSchema)],
+  [
+    optionalAuthMiddleware,
+    queryValidatorMiddleware(atlasReverseQueryValidatorSchema),
+  ],
 );

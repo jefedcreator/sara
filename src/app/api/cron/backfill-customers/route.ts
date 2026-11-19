@@ -16,37 +16,32 @@ import type { ApiResponse } from "@/types";
  *              in a cron request. Safe to run repeatedly.
  * @auth none — Authorization: Bearer <CRON_SECRET>
  */
-export const GET = withMiddleware<unknown>(
-  async (request) => {
-    try {
-      if (!env.CRON_SECRET) {
-        throw new InternalServerErrorException(
-          "CRON_SECRET is not configured",
-        );
-      }
-
-      const authHeader = request.headers.get("authorization");
-      if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
-        throw new UnauthorizedException("Invalid or missing cron secret");
-      }
-
-      const counts = await customerBackfill.run();
-
-      const response: ApiResponse<typeof counts> = {
-        status: 200,
-        message: "Customer backfill complete",
-        data: counts,
-      };
-
-      return NextResponse.json(response);
-    } catch (error) {
-      if (error instanceof HttpException) throw error;
-      throw new InternalServerErrorException(
-        `An error occurred while backfilling customers: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+export const GET = withMiddleware<null, null, null>(async (request) => {
+  try {
+    if (!env.CRON_SECRET) {
+      throw new InternalServerErrorException("CRON_SECRET is not configured");
     }
-  },
-  [],
-);
+
+    const authHeader = request.headers.get("authorization");
+    if (authHeader !== `Bearer ${env.CRON_SECRET}`) {
+      throw new UnauthorizedException("Invalid or missing cron secret");
+    }
+
+    const counts = await customerBackfill.run();
+
+    const response: ApiResponse<typeof counts> = {
+      status: 200,
+      message: "Customer backfill complete",
+      data: counts,
+    };
+
+    return NextResponse.json(response);
+  } catch (error) {
+    if (error instanceof HttpException) throw error;
+    throw new InternalServerErrorException(
+      `An error occurred while backfilling customers: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, []);

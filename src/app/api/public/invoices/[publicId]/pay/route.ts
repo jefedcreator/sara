@@ -1,4 +1,8 @@
-import { withMiddleware } from "@/backend/middleware";
+import { z } from "zod";
+import {
+  pathParamValidatorMiddleware,
+  withMiddleware,
+} from "@/backend/middleware";
 import { invoicePayments } from "@/backend/services/invoice/payment";
 import {
   HttpException,
@@ -8,6 +12,8 @@ import {
 import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/types";
 
+const routePathSchema = z.object({ publicId: z.string() });
+
 export const runtime = "nodejs";
 
 /**
@@ -16,10 +22,14 @@ export const runtime = "nodejs";
  *              Pay button on the customer's invoice page. Charges the whole
  *              remaining balance through Paystack.
  */
-export const POST = withMiddleware<unknown>(
+export const POST = withMiddleware<
+  null,
+  z.output<typeof routePathSchema>,
+  null
+>(
   async (_request, { params }) => {
     try {
-      const { publicId } = params;
+      const { publicId } = params!;
       if (!publicId) throw new NotFoundException("Invoice not found");
 
       const result = await invoicePayments.start(publicId);
@@ -37,5 +47,5 @@ export const POST = withMiddleware<unknown>(
       throw new InternalServerErrorException("Internal server error");
     }
   },
-  [],
+  [pathParamValidatorMiddleware(routePathSchema)],
 );

@@ -1,7 +1,10 @@
+import { slugParamValidator } from "@/backend/validators/index.validator";
+import type { z } from "zod";
 import {
   authMiddleware,
   bodyValidatorMiddleware,
   queryValidatorMiddleware,
+  pathParamValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import { availabilityService } from "@/backend/services/availability";
@@ -31,24 +34,40 @@ import type { ApiResponse, ServiceDetail, TimeSlot } from "@/types";
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateServiceValidatorSchema>(
+export const PUT = withMiddleware<
+  UpdateServiceValidatorSchema,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const payload = request.validatedData!;
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) throw new NotFoundException("Service not found");
       const business = user.business;
 
       if (!business) throw new NotFoundException("Business not found");
       if (business.ownerId !== user.id) {
-        throw new ForbiddenException("You are not authorized to update this service");
+        throw new ForbiddenException(
+          "You are not authorized to update this service",
+        );
       }
       const { image, ...patch } = payload;
-      const imageUrl = image instanceof File
-        ? (await cloudinaryService.uploadFile(image, { folder: `sara/${business.id}/services` })).secure_url
-        : undefined;
-      const updatedService = await serviceService.update(business.id, slug, patch, imageUrl);
+      const imageUrl =
+        image instanceof File
+          ? (
+              await cloudinaryService.uploadFile(image, {
+                folder: `sara/${business.id}/services`,
+              })
+            ).secure_url
+          : undefined;
+      const updatedService = await serviceService.update(
+        business.id,
+        slug,
+        patch,
+        imageUrl,
+      );
 
       const response: ApiResponse<Service> = {
         status: 200,
@@ -64,7 +83,11 @@ export const PUT = withMiddleware<UpdateServiceValidatorSchema>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateServiceValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(slugParamValidator),
+    bodyValidatorMiddleware(updateServiceValidatorSchema),
+  ],
 );
 
 /**
@@ -72,11 +95,15 @@ export const PUT = withMiddleware<UpdateServiceValidatorSchema>(
  * @description Deletes or deactivates an existing service for the authenticated user's business.
  * @auth bearer
  */
-export const DELETE = withMiddleware<unknown>(
+export const DELETE = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
 
       const service = await db.service.findUnique({
         where: { slug },
@@ -138,7 +165,7 @@ export const DELETE = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );
 
 /**
@@ -150,11 +177,15 @@ export const DELETE = withMiddleware<unknown>(
  *              across the whole business, and (if connected) Google Calendar.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown, ServiceDetailQueryValidatorSchema>(
+export const GET = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  ServiceDetailQueryValidatorSchema
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
       const targetDate =
         request.query?.date ?? new Date().toISOString().split("T")[0]!;
 
@@ -186,7 +217,12 @@ export const GET = withMiddleware<unknown, ServiceDetailQueryValidatorSchema>(
       if (service.bookingMode === "NIGHTLY") {
         const from = request.query?.from ?? targetDate;
         const to = request.query?.to ?? addDays(from, 31);
-        nights = await availabilityService.getNights({ serviceId: service.id, from, to, excludeBookingId });
+        nights = await availabilityService.getNights({
+          serviceId: service.id,
+          from,
+          to,
+          excludeBookingId,
+        });
       } else {
         const available =
           service.bookingMode === "DAILY"
@@ -226,5 +262,9 @@ export const GET = withMiddleware<unknown, ServiceDetailQueryValidatorSchema>(
       );
     }
   },
-  [authMiddleware, queryValidatorMiddleware(serviceDetailQueryValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(slugParamValidator),
+    queryValidatorMiddleware(serviceDetailQueryValidatorSchema),
+  ],
 );

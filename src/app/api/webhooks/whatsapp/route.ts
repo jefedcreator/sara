@@ -26,7 +26,7 @@ function recordLog(type: string, data: unknown) {
   if (webhookLogs.length > MAX_LOGS) webhookLogs.pop();
 }
 
-export const GET = withMiddleware<unknown>(async (request) => {
+export const GET = withMiddleware<null, null, null>(async (request) => {
   const url = new URL(request.url);
   if (url.searchParams.get("debug") === "1") {
     const token = url.searchParams.get("token");
@@ -39,7 +39,7 @@ export const GET = withMiddleware<unknown>(async (request) => {
   return whatsAppAdapter.verify(request);
 }, []);
 
-export const POST = withMiddleware<unknown>(async (request) => {
+export const POST = withMiddleware<null, null, null>(async (request) => {
   const rawBody = await request.text();
   const signature = request.headers.get("x-hub-signature-256");
 
@@ -50,7 +50,10 @@ export const POST = withMiddleware<unknown>(async (request) => {
     recordLog("auth_failed", {
       hasSignature: !!signature,
     });
-    return NextResponse.json({ message: "Invalid webhook signature" }, { status: 403 });
+    return NextResponse.json(
+      { message: "Invalid webhook signature" },
+      { status: 403 },
+    );
   }
 
   try {
@@ -73,7 +76,9 @@ export const POST = withMiddleware<unknown>(async (request) => {
       });
     }
   } catch {
-    console.error("[WhatsApp Webhook] payload_rejected", { code: "INVALID_PAYLOAD" });
+    console.error("[WhatsApp Webhook] payload_rejected", {
+      code: "INVALID_PAYLOAD",
+    });
     recordLog("payload_rejected", { code: "INVALID_PAYLOAD" });
   }
 

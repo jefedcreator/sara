@@ -9,7 +9,6 @@ import type {
   AuthRequest,
   MiddlewareFunction,
   MiddlewareResponse,
-  QueryParameters,
 } from "./types";
 
 /**
@@ -21,25 +20,27 @@ import type {
  * @returns
  */
 
+type ZodSchema<T> = z.ZodType<T>;
+
 const getExternalUrl = (url: string) => {
   const baseUrl = env.NEXT_PUBLIC_APP_URL ?? env.NEXTAUTH_URL;
-  if (!baseUrl) return url;
+  if (!baseUrl) return new URL(url).pathname;
 
   try {
     const parsedUrl = new URL(url);
     const parsedBase = new URL(baseUrl);
-    return `${parsedBase.origin}${parsedUrl.pathname}${parsedUrl.search}`;
+    return `${parsedBase.origin}${parsedUrl.pathname}`;
   } catch {
-    return url;
+    return new URL(url).pathname;
   }
 };
 
-export const withMiddleware = <B = unknown, Q = QueryParameters>(
+export const withMiddleware = <B = null, P = null, Q = null>(
   handler: (
-    request: AuthRequest<B, Q>,
-    context: { params: Record<string, string> },
+    request: AuthRequest<B, P, Q>,
+    context: { params: P | undefined },
   ) => Promise<Response>,
-  middlewares: MiddlewareFunction<B, Q>[],
+  middlewares: MiddlewareFunction<B, P, Q>[],
   /**
    * Turns a thrown error into the status and user-safe message this route
    * answers with. Defaults to the exception's `statusCode` and `message`.
@@ -51,7 +52,7 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
    */
   errorFormatter: (
     error: unknown,
-    request: AuthRequest<B, Q>,
+    request: AuthRequest<B, P, Q>,
   ) => {
     status: number;
     message: string;
@@ -61,20 +62,17 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
     status:
       error instanceof HttpException
         ? error.statusCode
-        : ((error as { statusCode?: number }).statusCode ?? 500),
+        : ((error as { statusCode?: number } | null)?.statusCode ?? 500),
     message: parseHttpError(error) ?? "Internal server error",
   }),
 ) => {
   const executeRequest = async (
-    req: NextResponse | Request | any,
-    context: { params: Promise<Record<string, string>> } | any,
+    req: Request,
+    context: { params: Promise<Record<string, string>> },
   ) => {
-    const request = req as AuthRequest<B, Q> & { parsedBodyValue?: B };
+    const request = req as AuthRequest<B, P, Q>;
 
-    // Parse the body lazily, on first read of `parsedBody`, so an auth
-    // middleware that rejects the request never touches it. Routes that read
-    // the body by hand (`readAssistantInput`, the webhooks) still get a
-    // pristine stream.
+    // Parse only when a body validator runs, after preceding middleware.
     let bodyParsed = false;
     const parseBody = async () => {
       if (bodyParsed) return;
@@ -84,12 +82,9 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
           request.headers.get("content-type") ?? "application/json";
 
         if (contentType.includes("application/json")) {
-          const body = (await request.json().catch(() => null)) as B;
-          if (body) {
-            request.parsedBodyValue = body;
-            request.files = {};
-            request.rawFormData = undefined;
-          }
+          request.parsedBody = await request.json();
+          request.files = {};
+          request.rawFormData = undefined;
         } else if (contentType.includes("multipart/form-data")) {
           const formData = await request.formData();
           request.rawFormData = formData;
@@ -106,42 +101,22 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
             }
           }
 
-          request.parsedBodyValue = { ...parsedBody, ...files } as B;
+          request.parsedBody = { ...parsedBody, ...files };
           request.files = files;
         }
       } catch (_error) {
         // A body that will not parse is left absent; the validator refuses it.
       }
     };
-    // A getter cannot be awaited, so `parsedBody` is a promise-backed
-    // property: the first read starts the parse and every read after it
-    // returns the same promise. `bodyValidatorMiddleware` awaits it.
-    let bodyPromise: Promise<B | undefined> | undefined;
-    Object.defineProperty(request, "parsedBody", {
-      configurable: true,
-      get() {
-        bodyPromise ??= parseBody().then(() => request.parsedBodyValue);
-        return bodyPromise;
-      },
-      set(value: B | undefined) {
-        request.parsedBodyValue = value;
-        bodyPromise = Promise.resolve(value);
-      },
-    });
-
     try {
       // Resolve and attach path parameters
       const resolvedParams = await (context?.params ?? Promise.resolve({}));
-      request.params = resolvedParams;
+      request.parsedParams = resolvedParams;
 
       // Parse Query Parameters
       const searchParams =
         request.nextUrl?.searchParams || new URL(request.url).searchParams;
-      const query: Record<string, string> = {};
-      searchParams.forEach((value: string, key: string) => {
-        query[key] = value;
-      });
-      request.query = query as Q;
+      request.parsedQuery = Object.fromEntries(searchParams);
     } catch (_error) {
       // A request with no URL to parse still reaches the handler, which
       // answers with its own error.
@@ -149,6 +124,7 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
 
     try {
       for (const middleware of middlewares) {
+        if (middleware.needsParsedBody) await parseBody();
         const result = await middleware(request);
         if (!result.next) {
           return NextResponse.json(
@@ -157,14 +133,12 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
           );
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       Sentry.captureException(error, {
         tags: { type: "middleware_error" },
         extra: {
           url: getExternalUrl(request.url),
           method: request.method,
-          params: request.params,
-          query: request.query,
         },
         user: request.user
           ? { id: request.user.id, email: request.user.email ?? undefined }
@@ -178,16 +152,13 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
     }
 
     try {
-      return await handler(request, { params: request.params! });
-    } catch (error: any) {
+      return await handler(request, { params: request.params });
+    } catch (error) {
       Sentry.captureException(error, {
         tags: { type: "handler_error" },
         extra: {
           url: getExternalUrl(request.url),
           method: request.method,
-          params: request.params,
-          query: request.query,
-          body: request.parsedBodyValue,
         },
         user: request.user
           ? { id: request.user.id, email: request.user.email ?? undefined }
@@ -202,18 +173,12 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
   };
 
   return async (
-    req: NextResponse | Request | any,
-    context: { params: Promise<Record<string, string>> } | any,
+    req: Request,
+    context: { params: Promise<Record<string, string>> },
   ) => {
     const startTime = Date.now();
     const method = req.method;
-    // const url = req.nextUrl?.pathname || new URL(req.url).pathname;
-    const url = req.nextUrl
-      ? `${req.nextUrl.pathname}${req.nextUrl.search}`
-      : (() => {
-          const parsed = new URL(req.url);
-          return `${parsed.pathname}${parsed.search}`;
-        })();
+    const url = new URL(req.url).pathname;
     const response = await executeRequest(req, context);
     const duration = Date.now() - startTime;
     logRequest(
@@ -221,7 +186,7 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
       url,
       response.status,
       duration,
-      (req as AuthRequest<B, Q> & { parsedBodyValue?: B }).parsedBodyValue,
+      (req as AuthRequest<B, P, Q>).parsedBody,
     );
     return response;
   };
@@ -232,12 +197,14 @@ export const withMiddleware = <B = unknown, Q = QueryParameters>(
  * @param schema Zod schema to validate params against (e.g. z.object({ id: mongoIdValidator }))
  */
 export const pathParamValidatorMiddleware =
-  (schema: z.ZodObject<any>) =>
-  async (request: AuthRequest<any, any>): Promise<MiddlewareResponse> => {
-    const params = request.params ?? {};
-    const result = schema.safeParse(params);
+  <P>(schema: ZodSchema<P>) =>
+  async (
+    request: Pick<AuthRequest<null, P>, "parsedParams" | "params">,
+  ): Promise<MiddlewareResponse> => {
+    const result = schema.safeParse(request.parsedParams ?? {});
 
     if (result.success) {
+      request.params = result.data;
       return {
         message: "",
         statusCode: 200,
@@ -258,8 +225,8 @@ export const pathParamValidatorMiddleware =
     }
   };
 
-export const authMiddleware = async <B = unknown, Q = QueryParameters>(
-  request: AuthRequest<B, Q>,
+export const authMiddleware = async <B, P, Q>(
+  request: AuthRequest<B, P, Q>,
 ): Promise<MiddlewareResponse> => {
   // The Auth.js session JWT (cookie, or Bearer for non-browser clients),
   // then the live `Session` row it names.
@@ -280,8 +247,8 @@ export const authMiddleware = async <B = unknown, Q = QueryParameters>(
   };
 };
 
-export const optionalAuthMiddleware = async <B = unknown, Q = QueryParameters>(
-  request: AuthRequest<B, Q>,
+export const optionalAuthMiddleware = async <B, P, Q>(
+  request: AuthRequest<B, P, Q>,
 ): Promise<MiddlewareResponse> => {
   const session = await authService
     .sessionFromRequest(request)
@@ -305,19 +272,12 @@ export const optionalAuthMiddleware = async <B = unknown, Q = QueryParameters>(
  * @returns
  */
 export const queryValidatorMiddleware =
-  <Q extends z.ZodTypeAny>(schema: Q) =>
+  <Q>(schema: ZodSchema<Q>) =>
   async (
-    request: AuthRequest<unknown, z.infer<Q>>,
+    request: Pick<AuthRequest<null, null, Q>, "parsedQuery" | "query">,
   ): Promise<MiddlewareResponse> => {
     try {
-      const searchParams =
-        request.nextUrl?.searchParams ?? new URL(request.url).searchParams;
-      const query: Record<string, string> = {};
-      searchParams.forEach((value, key) => {
-        query[key] = value;
-      });
-
-      const result = schema.safeParse(query);
+      const result = schema.safeParse(request.parsedQuery ?? {});
 
       if (!result.success) {
         const errorPath = result.error.issues[0]?.message;
@@ -355,39 +315,40 @@ export const queryValidatorMiddleware =
  * @returns
  */
 
-export const bodyValidatorMiddleware =
-  <B extends z.ZodTypeAny>(schema: B) =>
-  async (
-    request: AuthRequest<z.infer<B>, unknown>,
-  ): Promise<MiddlewareResponse> => {
-    // Validate the parsed body alone. Merging `request.files` in would hand a
-    // multipart schema a key per uploaded file, which a strict schema rejects
-    // for every upload that isn't declared on it. A schema that wants a file
-    // declares it (`z.instanceof(File).optional()`); `withMiddleware` has
-    // already put the files on the body for `multipart/form-data`.
-    const body = (await request.parsedBody) ?? {};
-    const dataToValidate = body as Record<string, unknown>;
-    const result = schema.safeParse(dataToValidate);
+export const bodyValidatorMiddleware = <B>(schema: ZodSchema<B>) =>
+  Object.assign(
+    async (
+      request: Pick<AuthRequest<B>, "parsedBody" | "validatedData" | "files">,
+    ): Promise<MiddlewareResponse> => {
+      // Validate the parsed body alone. Merging `request.files` in would hand a
+      // multipart schema a key per uploaded file, which a strict schema rejects
+      // for every upload that isn't declared on it. A schema that wants a file
+      // declares it (`z.instanceof(File).optional()`); `withMiddleware` has
+      // already put the files on the body for `multipart/form-data`.
+      const body = request.parsedBody ?? {};
+      const result = schema.safeParse(body);
 
-    if (result.success) {
-      request.validatedData = result.data;
+      if (result.success) {
+        request.validatedData = result.data;
 
-      return {
-        message: "",
-        statusCode: 200,
-        next: true,
-      };
-    } else {
-      const firstError = result.error.issues[0];
-      const errorPath = firstError?.path.join(".");
-      const errorMessage = firstError?.message;
+        return {
+          message: "",
+          statusCode: 200,
+          next: true,
+        };
+      } else {
+        const firstError = result.error.issues[0];
+        const errorPath = firstError?.path.join(".");
+        const errorMessage = firstError?.message;
 
-      return {
-        message: errorPath
-          ? `${errorPath}: ${errorMessage}`
-          : (errorMessage ?? "Validation failed"),
-        statusCode: 422,
-        next: false,
-      };
-    }
-  };
+        return {
+          message: errorPath
+            ? `${errorPath}: ${errorMessage}`
+            : (errorMessage ?? "Validation failed"),
+          statusCode: 422,
+          next: false,
+        };
+      }
+    },
+    { needsParsedBody: true as const },
+  );

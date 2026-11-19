@@ -1,12 +1,9 @@
+import type { AdminPath, AdminAnalyticsQuery } from "./middleware";
 import type { AuthRequest } from "@/backend/middleware/types";
 import { NotFoundException } from "@/utils/exceptions";
 import { NextResponse } from "next/server";
 import type { ApiResponse, PaginatedApiResponse } from "@/types";
-import {
-  readAnalytics,
-  type AdminAnalytics,
-  type AnalyticsDays,
-} from "./kit/analytics";
+import { readAnalytics, type AdminAnalytics } from "./kit/analytics";
 import {
   createRecord,
   deleteRecord,
@@ -28,22 +25,22 @@ import { resolvedAdmin } from "./registry";
 // does the work, and anything it throws is turned into a response by
 // `withMiddleware`.
 
-type AdminContext = { params: Record<string, string> };
+type AdminContext = { params: AdminPath | undefined };
 
 /** The resource in the path. The middleware has already 404'd an unknown one. */
-function resourceIn(params: Record<string, string>): AdminResource {
-  const resource = resolvedAdmin.byKey.get(params.resource ?? "");
+function resourceIn(params: AdminPath | undefined): AdminResource {
+  const resource = resolvedAdmin.byKey.get(params?.resource ?? "");
   if (!resource) throw new NotFoundException("Not Found");
   return resource;
 }
 
 /** The resource and the record key in the path. */
-function recordIn(params: Record<string, string>): {
+function recordIn(params: AdminPath | undefined): {
   resource: AdminResource;
   key: string;
 } {
   const resource = resourceIn(params);
-  const key = params.key;
+  const key = params?.key;
   if (key === undefined) throw new NotFoundException("Not Found");
   return { resource, key };
 }
@@ -58,7 +55,7 @@ export const manifestHandler = async (): Promise<Response> => {
 };
 
 export const listHandler = async (
-  request: AuthRequest<unknown, AdminListQuery>,
+  request: AuthRequest<null, AdminPath, AdminListQuery>,
   { params }: AdminContext,
 ): Promise<Response> => {
   const resource = resourceIn(params);
@@ -77,7 +74,7 @@ export const listHandler = async (
 };
 
 export const createHandler = async (
-  request: AuthRequest<AdminWriteBody>,
+  request: AuthRequest<AdminWriteBody, AdminPath, null>,
   { params }: AdminContext,
 ): Promise<Response> => {
   const resource = resourceIn(params);
@@ -95,7 +92,7 @@ export const createHandler = async (
 };
 
 export const readHandler = async (
-  _request: AuthRequest,
+  _request: AuthRequest<null, AdminPath, null>,
   { params }: AdminContext,
 ): Promise<Response> => {
   const { resource, key } = recordIn(params);
@@ -108,7 +105,7 @@ export const readHandler = async (
 };
 
 export const updateHandler = async (
-  request: AuthRequest<AdminWriteBody>,
+  request: AuthRequest<AdminWriteBody, AdminPath, null>,
   { params }: AdminContext,
 ): Promise<Response> => {
   const { resource, key } = recordIn(params);
@@ -127,7 +124,7 @@ export const updateHandler = async (
 };
 
 export const removeHandler = async (
-  _request: AuthRequest,
+  _request: AuthRequest<null, AdminPath, null>,
   { params }: AdminContext,
 ): Promise<Response> => {
   const { resource, key } = recordIn(params);
@@ -141,7 +138,7 @@ export const removeHandler = async (
 };
 
 export const analyticsHandler = async (
-  request: AuthRequest<unknown, { days: AnalyticsDays }>,
+  request: AuthRequest<null, null, AdminAnalyticsQuery>,
 ): Promise<Response> => {
   const data = await readAnalytics(request.query!.days);
   const response: ApiResponse<AdminAnalytics> = {

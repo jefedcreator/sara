@@ -1,11 +1,14 @@
+import { z } from "zod";
+import {
+  bodyValidatorMiddleware,
+  queryValidatorMiddleware,
+} from "@/backend/middleware";
 import type {
   AuthRequest,
-  MiddlewareFunction,
   MiddlewareResponse,
-  QueryParameters,
 } from "@/backend/middleware/types";
 import { adminEnabled, tokenMatches } from "./kit/access";
-import { parseAnalyticsQuery, type AnalyticsDays } from "./kit/analytics";
+import { parseAnalyticsQuery } from "./kit/analytics";
 import { forbidden, notFound } from "./kit/errors";
 import { whereForKey } from "./kit/keys";
 import { listQuerySchema, writeSchema } from "./kit/schema";
@@ -32,27 +35,31 @@ const stop = (statusCode: number, message: string): MiddlewareResponse => ({
   next: false,
 });
 
-/**
- * Types what a kit schema parsed. The kit's schemas are `z.ZodTypeAny`, whose
- * output is `unknown` under Zod 4 (it was `any` under Zod 3), so `.data`
- * can't be assigned to `request.query` or `request.validatedData` as it
- * stands. `listQuerySchema` and `writeSchema` are built to produce exactly
- * `AdminListQuery` and `AdminWriteBody`; this is the one place that says so.
- */
-function parsedAs<T>(data: unknown): T {
-  return data as T;
-}
+export const adminPathSchema = z.object({
+  resource: z.string().optional(),
+  key: z.string().optional(),
+});
+export type AdminPath = z.output<typeof adminPathSchema>;
 
-/** The resource named by the path, or undefined for one that isn't registered. */
-function resourceOf(
-  params: Record<string, string> | undefined,
-): AdminResource | undefined {
+const analyticsQuerySchema = z
+  .record(z.string(), z.string())
+  .transform((query, context) => {
+    const result = parseAnalyticsQuery(new URLSearchParams(query));
+    if ("error" in result) {
+      context.addIssue({ code: "custom", message: result.error });
+      return z.NEVER;
+    }
+    return result;
+  });
+export type AdminAnalyticsQuery = z.output<typeof analyticsQuerySchema>;
+
+function resourceOf(params: AdminPath | undefined): AdminResource | undefined {
   return resolvedAdmin.byKey.get(params?.resource ?? "");
 }
 
 /** 404 `Not Found` when the admin is off, 401 `Unauthorized` on a bad token. */
-export const adminAuthMiddleware = async <B = unknown, Q = QueryParameters>(
-  request: AuthRequest<B, Q>,
+export const adminAuthMiddleware = async (
+  request: Pick<AuthRequest, "headers">,
 ): Promise<MiddlewareResponse> => {
   if (!adminEnabled()) return stop(404, "Not Found");
   if (!tokenMatches(request.headers.get("authorization"))) {
@@ -62,8 +69,8 @@ export const adminAuthMiddleware = async <B = unknown, Q = QueryParameters>(
 };
 
 /** 404 for an unknown resource, or for a `:key` that can't name a record. */
-export const adminResourceMiddleware = async <B = unknown, Q = QueryParameters>(
-  request: AuthRequest<B, Q>,
+export const adminResourceMiddleware = async (
+  request: Pick<AuthRequest<null, AdminPath>, "params">,
 ): Promise<MiddlewareResponse> => {
   const resource = resourceOf(request.params);
   if (!resource) return stop(404, "Not Found");
@@ -77,8 +84,8 @@ export const adminResourceMiddleware = async <B = unknown, Q = QueryParameters>(
 /** 403 `<Label> can't be created here` (or changed, deleted). */
 export const adminCanMiddleware =
   (action: "create" | "update" | "delete") =>
-  async <B = unknown, Q = QueryParameters>(
-    request: AuthRequest<B, Q>,
+  async (
+    request: Pick<AuthRequest<null, AdminPath>, "params">,
   ): Promise<MiddlewareResponse> => {
     const resource = resourceOf(request.params);
     if (!resource) return stop(404, "Not Found");
@@ -88,87 +95,55 @@ export const adminCanMiddleware =
     return proceed();
   };
 
-/**
- * Parses the list parameters and sets `request.query`. The 422 is the one
- * `queryValidatorMiddleware` gives.
- */
-export const adminListQueryMiddleware: MiddlewareFunction<
-  unknown,
-  AdminListQuery
-> = async (request) => {
+export const adminListQueryMiddleware = async (
+  request: Pick<
+    AuthRequest<null, AdminPath, AdminListQuery>,
+    "params" | "parsedQuery" | "query"
+  >,
+): Promise<MiddlewareResponse> => {
   const resource = resourceOf(request.params);
   if (!resource) return stop(404, "Not Found");
-  try {
-    const searchParams = request.nextUrl.searchParams;
-    const query: Record<string, string> = {};
-    searchParams.forEach((value, key) => {
-      query[key] = value;
-    });
+  return queryValidatorMiddleware(listQuerySchema(resource))(request);
+};
 
-    const result = listQuerySchema(resource).safeParse(query);
-    if (!result.success) {
-      const errorPath = result.error.issues[0]?.message;
-      return stop(
-        422,
-        errorPath
-          ? `Invalid query parameter: ${errorPath}`
-          : "Invalid query parameters",
-      );
-    }
-    request.query = parsedAs<AdminListQuery>(result.data);
-  } catch (error) {
-    console.error(error);
-    return stop(400, "Error parsing query parameters");
+export const adminAnalyticsQueryMiddleware = async (
+  request: Pick<
+    AuthRequest<null, null, AdminAnalyticsQuery>,
+    "url" | "parsedQuery" | "query"
+  >,
+): Promise<MiddlewareResponse> => {
+  const query = request.parsedQuery ?? {};
+  const result = analyticsQuerySchema.safeParse(query);
+  if (!result.success) {
+    return stop(
+      422,
+      "Invalid query parameter: " + (result.error.issues[0]?.message ?? "days"),
+    );
   }
+  // The raw string record collapses duplicates. Keep the stricter analytics contract.
+  if (new URL(request.url).searchParams.getAll("days").length !== 1) {
+    return stop(422, "Invalid query parameter: days");
+  }
+  request.query = result.data;
   return proceed();
 };
 
-/**
- * Parses the analytics window and sets `request.query`. The kit rejects a
- * missing or repeated `days`, a value outside 7/30/90, and any other parameter.
- */
-export const adminAnalyticsQueryMiddleware: MiddlewareFunction<
-  unknown,
-  { days: AnalyticsDays }
-> = async (request) => {
-  const result = parseAnalyticsQuery(request.nextUrl.searchParams);
-  if ("error" in result) {
-    return stop(422, `Invalid query parameter: ${result.error}`);
-  }
-  request.query = { days: result.days };
-  return proceed();
-};
+export const adminBodyMiddleware = (mode: "create" | "update") =>
+  Object.assign(
+    async (
+      request: Pick<
+        AuthRequest<AdminWriteBody, AdminPath>,
+        "params" | "parsedBody" | "validatedData" | "files"
+      >,
+    ): Promise<MiddlewareResponse> => {
+      const resource = resourceOf(request.params);
+      if (!resource) return stop(404, "Not Found");
 
-/**
- * Validates the JSON body against the resource's writable fields and sets
- * `request.validatedData`. The 422 is `path: message`, as
- * `bodyValidatorMiddleware` gives.
- */
-export const adminBodyMiddleware =
-  (mode: "create" | "update"): MiddlewareFunction<AdminWriteBody> =>
-  async (request) => {
-    const resource = resourceOf(request.params);
-    if (!resource) return stop(404, "Not Found");
-
-    // `withMiddleware` leaves `parsedBody` unset for a missing or malformed
-    // JSON body; a body that isn't an object has no field to name either.
-    const body: unknown = request.parsedBody;
-    if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      return stop(422, "Request body must be a JSON object");
-    }
-
-    const result = writeSchema(resource, mode).safeParse(body);
-    if (!result.success) {
-      const firstError = result.error.issues[0];
-      const errorPath = firstError?.path.join(".");
-      const errorMessage = firstError?.message;
-      return stop(
-        422,
-        errorPath
-          ? `${errorPath}: ${errorMessage}`
-          : (errorMessage ?? "Validation failed"),
-      );
-    }
-    request.validatedData = parsedAs<AdminWriteBody>(result.data);
-    return proceed();
-  };
+      const body = request.parsedBody;
+      if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        return stop(422, "Request body must be a JSON object");
+      }
+      return bodyValidatorMiddleware(writeSchema(resource, mode))(request);
+    },
+    { needsParsedBody: true as const },
+  );

@@ -1,6 +1,6 @@
+import type { AdminAnalyticsQuery } from "@/backend/admin/middleware";
 import { analyticsHandler } from "@/backend/admin/handlers";
 import { adminPreflight, adminRoute } from "@/backend/admin/kit/access";
-import type { AnalyticsDays } from "@/backend/admin/kit/analytics";
 import {
   adminAnalyticsQueryMiddleware,
   adminAuthMiddleware,
@@ -13,7 +13,7 @@ import { withMiddleware } from "@/backend/middleware";
  * @auth bearer
  */
 export const GET = adminRoute(
-  withMiddleware<unknown, { days: AnalyticsDays }>(analyticsHandler, [
+  withMiddleware<null, null, AdminAnalyticsQuery>(analyticsHandler, [
     adminAuthMiddleware,
     adminAnalyticsQueryMiddleware,
   ]),
@@ -22,4 +22,7 @@ export const GET = adminRoute(
 /**
  * @description CORS preflight for the admin API. Needs no token.
  */
-export const OPTIONS = adminPreflight;
+export const OPTIONS = withMiddleware<null, null, null>(
+  async (request) => adminPreflight(request),
+  [],
+);

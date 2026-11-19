@@ -4,15 +4,21 @@ import { NextResponse } from "next/server";
 import type { ApiResponse } from "@/types";
 import type { AtlasGeocodeResult } from "@/types/atlas";
 import { withMiddleware } from "@/backend/middleware";
-import { optionalAuthMiddleware, queryValidatorMiddleware } from "@/backend/middleware";
-import { atlasGeocodeQueryValidatorSchema, type AtlasGeocodeQueryValidatorSchema } from "@/backend/validators/atlas.validator";
+import {
+  optionalAuthMiddleware,
+  queryValidatorMiddleware,
+} from "@/backend/middleware";
+import {
+  atlasGeocodeQueryValidatorSchema,
+  type AtlasGeocodeQueryValidatorSchema,
+} from "@/backend/validators/atlas.validator";
 
 /**
  * @queryParams AtlasGeocodeQueryValidatorSchema
  * @description Proxy to Atlas forward-geocode. Returns address suggestions
  *              with lat/lon for the autocomplete component.
  */
-export const GET = withMiddleware<AtlasGeocodeQueryValidatorSchema>(
+export const GET = withMiddleware<null, null, AtlasGeocodeQueryValidatorSchema>(
   async (request) => {
     try {
       const payload = request.query!;
@@ -38,5 +44,8 @@ export const GET = withMiddleware<AtlasGeocodeQueryValidatorSchema>(
       );
     }
   },
-  [optionalAuthMiddleware, queryValidatorMiddleware(atlasGeocodeQueryValidatorSchema)],
+  [
+    optionalAuthMiddleware,
+    queryValidatorMiddleware(atlasGeocodeQueryValidatorSchema),
+  ],
 );

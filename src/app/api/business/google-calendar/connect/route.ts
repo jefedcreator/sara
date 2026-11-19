@@ -11,7 +11,7 @@ import type { ApiResponse } from "@/types";
  *              flow — narrow, purpose-specific scopes only.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const state = randomBytes(16).toString("hex");

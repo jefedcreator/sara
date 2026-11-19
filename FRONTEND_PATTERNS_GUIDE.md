@@ -508,7 +508,7 @@ design system is the ruling. When a skill teaches something new, fold it into
 
 - **Zod is the single source of truth** for server validation and payload contracts.
 - **Compile-time contract proof (`src/types/contract.ts`):** Asserts type equality between service response types and documented API DTOs.
-- Route Handlers are composed with `withMiddleware(handler, [authMiddleware, bodyValidatorMiddleware(schema), ...])`.
+- Route Handlers are composed with `withMiddleware<Body, Path, Query>(handler, middlewares)`. Use the matching Zod output for each validated channel and `null` for each unused channel.
 
 ### Response data keeps the service's type — never typecast it
 

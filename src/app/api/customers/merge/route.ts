@@ -24,7 +24,7 @@ import type { ApiResponse } from "@/types";
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<MergeCustomerValidatorSchema>(
+export const POST = withMiddleware<MergeCustomerValidatorSchema, null, null>(
   async (request) => {
     try {
       const business = request.user!.business;

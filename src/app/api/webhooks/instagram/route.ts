@@ -6,16 +6,19 @@ import { after, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => instagramAdapter.verify(request),
   [],
 );
 
-export const POST = withMiddleware<unknown>(async (request) => {
+export const POST = withMiddleware<null, null, null>(async (request) => {
   const rawBody = await request.text();
 
   if (!instagramAdapter.isAuthentic(request, rawBody)) {
-    return NextResponse.json({ message: "Invalid webhook signature" }, { status: 403 });
+    return NextResponse.json(
+      { message: "Invalid webhook signature" },
+      { status: 403 },
+    );
   }
 
   try {
@@ -27,7 +30,9 @@ export const POST = withMiddleware<unknown>(async (request) => {
       });
     }
   } catch {
-    console.error("[Instagram Webhook] payload_rejected", { code: "INVALID_PAYLOAD" });
+    console.error("[Instagram Webhook] payload_rejected", {
+      code: "INVALID_PAYLOAD",
+    });
   }
 
   return NextResponse.json({ status: "ok" }, { status: 200 });

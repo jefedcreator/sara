@@ -24,7 +24,7 @@ function logRequest(
   url: string,
   statusCode: number,
   duration: number,
-  payload?: any,
+  payload?: unknown,
 ) {
   let statusColor = "\x1b[32m"; // green  2xx
   if (statusCode >= 300) statusColor = "\x1b[36m"; // cyan   3xx
@@ -40,12 +40,19 @@ function logRequest(
     console.log(message);
   }
 
-  if (payload && Object.keys(payload).length > 0) {
-    const sanitized = JSON.parse(JSON.stringify(payload));
-    ["password", "token", "creditCard"].forEach((key) => {
-      if (sanitized[key]) sanitized[key] = "*****";
-    });
-    console.debug(`Payload: ${JSON.stringify(sanitized)}`);
+  if (
+    payload &&
+    typeof payload === "object" &&
+    Object.keys(payload).length > 0
+  ) {
+    const sanitized = JSON.stringify(payload, (key, value) =>
+      /password|token|secret|credential|authorization|cookie|creditcard|accountnumber/i.test(
+        key,
+      )
+        ? "*****"
+        : value,
+    );
+    console.debug(`Payload: ${sanitized}`);
   }
 }
 

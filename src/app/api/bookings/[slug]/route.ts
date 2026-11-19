@@ -1,6 +1,9 @@
+import { slugParamValidator } from "@/backend/validators/index.validator";
+import type { z } from "zod";
 import {
   authMiddleware,
   bodyValidatorMiddleware,
+  pathParamValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import { bookingMutations } from "@/backend/services/booking/mutations";
@@ -23,11 +26,15 @@ import type { ApiResponse, IBooking } from "@/types";
  * @description Retrieves a single booking by slug with its associated service details.
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) throw new NotFoundException("Booking not found");
 
       const booking = await db.booking.findUnique({
@@ -71,7 +78,7 @@ export const GET = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );
 
 /**
@@ -83,18 +90,29 @@ export const GET = withMiddleware<unknown>(
  * @contentType application/json
  * @auth bearer
  */
-export const PUT = withMiddleware<UpdateBookingValidatorSchema>(
+export const PUT = withMiddleware<
+  UpdateBookingValidatorSchema,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const payload = request.validatedData!;
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) throw new NotFoundException("Booking not found");
 
       const business = user.business;
       if (!business) throw new NotFoundException("Business not found");
-      if (business.ownerId !== user.id) throw new ForbiddenException("You are not authorized to update this booking");
-      const updatedBooking = await bookingMutations.update(business.id, slug, payload);
+      if (business.ownerId !== user.id)
+        throw new ForbiddenException(
+          "You are not authorized to update this booking",
+        );
+      const updatedBooking = await bookingMutations.update(
+        business.id,
+        slug,
+        payload,
+      );
 
       const response: ApiResponse<Booking> = {
         status: 200,
@@ -110,7 +128,11 @@ export const PUT = withMiddleware<UpdateBookingValidatorSchema>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateBookingValidatorSchema)],
+  [
+    authMiddleware,
+    pathParamValidatorMiddleware(slugParamValidator),
+    bodyValidatorMiddleware(updateBookingValidatorSchema),
+  ],
 );
 
 /**
@@ -119,17 +141,28 @@ export const PUT = withMiddleware<UpdateBookingValidatorSchema>(
  *              Only PENDING or CONFIRMED bookings can be cancelled.
  * @auth bearer
  */
-export const DELETE = withMiddleware<unknown>(
+export const DELETE = withMiddleware<
+  null,
+  z.output<typeof slugParamValidator>,
+  null
+>(
   async (request, { params }) => {
     try {
       const user = request.user!;
-      const { slug } = params;
+      const { slug } = params!;
       if (!slug) throw new NotFoundException("Booking not found");
 
       const business = user.business;
       if (!business) throw new NotFoundException("Business not found");
-      if (business.ownerId !== user.id) throw new ForbiddenException("You are not authorized to cancel this booking");
-      const cancelledBooking = await bookingMutations.update(business.id, slug, { status: "CANCELLED" });
+      if (business.ownerId !== user.id)
+        throw new ForbiddenException(
+          "You are not authorized to cancel this booking",
+        );
+      const cancelledBooking = await bookingMutations.update(
+        business.id,
+        slug,
+        { status: "CANCELLED" },
+      );
 
       const response: ApiResponse<Booking> = {
         status: 200,
@@ -145,5 +178,5 @@ export const DELETE = withMiddleware<unknown>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, pathParamValidatorMiddleware(slugParamValidator)],
 );

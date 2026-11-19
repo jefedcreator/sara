@@ -22,7 +22,7 @@ import type { ApiResponse } from "@/types";
  *              (holidays, vacation days).
  * @auth bearer
  */
-export const GET = withMiddleware<unknown>(
+export const GET = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const user = request.user!;
@@ -60,7 +60,7 @@ export const GET = withMiddleware<unknown>(
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<BusinessClosureValidatorSchema>(
+export const POST = withMiddleware<BusinessClosureValidatorSchema, null, null>(
   async (request) => {
     try {
       const payload = request.validatedData!;
