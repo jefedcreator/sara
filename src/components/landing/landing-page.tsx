@@ -278,7 +278,7 @@ const STEPS = [
   ["Sign in with Google, Facebook or Instagram.", "Your chat is connected."],
 ] as const;
 
-const FAQ = [
+export const LANDING_FAQ = [
   {
     q: "How do I use Sara?",
     a: "Reply with a number to choose what you need. Sara asks for the details and lets you check them before creating an invoice or receipt. Reply menu whenever you want to start again.",
@@ -834,7 +834,7 @@ export function LandingPage() {
               Questions owners ask first
             </h2>
             <div className="border-line border-t">
-              {FAQ.map(({ q, a }) => (
+              {LANDING_FAQ.map(({ q, a }) => (
                 <details key={q} className="group/faq border-line border-b">
                   <summary className={FAQ_SUMMARY}>{q}</summary>
                   <p className={FAQ_ANSWER}>{a}</p>
