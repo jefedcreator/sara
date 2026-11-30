@@ -73,6 +73,7 @@ function transactionClient(options?: {
 }
 
 beforeEach(() => {
+  vi.stubEnv("SKIP_ENV_VALIDATION", undefined);
   vi.resetAllMocks();
   mockedEnv.OPENAI_API_KEY = "sk-test";
   mockedEnv.OPENAI_ASSISTANT_MODEL = "gpt-5.4-mini";
@@ -89,6 +90,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
