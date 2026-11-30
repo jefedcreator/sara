@@ -20,12 +20,13 @@ const NAV = [
   { href: "/services", label: "Services", sells: "SERVICES" },
   { href: "/products", label: "Products", sells: "PRODUCTS" },
   { href: "/settings", label: "Settings" },
+  { href: "/support", label: "Support" },
 ] as const;
 
 type Sells = "SERVICES" | "PRODUCTS" | "BOTH";
 
 /** The tabs this business needs: service or product work only shows when sold. */
-function navFor(sells: Sells) {
+export function navFor(sells: Sells) {
   return NAV.filter(
     (item) => !("sells" in item) || sells === "BOTH" || item.sells === sells,
   );
@@ -50,7 +51,7 @@ function NavLinks({
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "shrink-0 rounded-full px-3.5 py-2 text-[15px] font-medium whitespace-nowrap no-underline transition-colors duration-200",
+              "shrink-0 rounded-full px-3.5 py-2 text-[15px] font-medium whitespace-nowrap no-underline transition-colors duration-200 min-[1200px]:px-2.5",
               active ? "bg-surface text-ink" : "text-muted hover:text-ink",
             )}
           >
@@ -65,8 +66,8 @@ function NavLinks({
 /**
  * The owner app's top bar. Mounted once by the (app) layout so it survives
  * navigation; only the current marker (from the pathname) changes. Below
- * 1200px the links move to a scrollable second row, because this business may
- * need all nine tabs (services and products) at once.
+ * 1200px the links move to a scrollable second row, because a business may
+ * need both the services and products tabs at once.
  */
 export function AppChrome({
   businessName,

@@ -1,4 +1,5 @@
 import { type Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { authService, type SignInError } from "@/backend/services/auth";
@@ -149,6 +150,15 @@ export default async function SignInPage({
                   ),
                 )}
               </div>
+              <p className="text-muted text-sm">
+                Trouble signing in?{" "}
+                <Link
+                  href="/support"
+                  className="text-accent-ink font-semibold underline underline-offset-4"
+                >
+                  Contact support
+                </Link>
+              </p>
             </div>
           )}
         </div>

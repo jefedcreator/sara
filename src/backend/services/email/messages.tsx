@@ -13,6 +13,7 @@ import {
   unitCount,
 } from "@/utils/format";
 import { formatDate } from "@/utils/labels";
+import { SUPPORT_EMAIL } from "@/utils/support";
 
 import BookingCancelledEmail from "./templates/BookingCancelledEmail";
 import BookingConfirmedEmail from "./templates/BookingConfirmedEmail";
@@ -77,6 +78,7 @@ export function welcomeEmail(input: {
   return {
     to: input.to,
     subject: "Welcome to Sara",
+    replyTo: SUPPORT_EMAIL,
     body: <WelcomeEmail origin={input.origin} name={input.name} />,
   };
 }
@@ -95,6 +97,7 @@ export function newBookingEmail(input: {
 }): EmailMessage {
   return {
     to: input.to,
+    replyTo: SUPPORT_EMAIL,
     subject: `New booking: ${input.clientName}, ${input.serviceName}, ${subjectWhen(input.startTime, input.span)}`,
     body: (
       <NewBookingEmail

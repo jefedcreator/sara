@@ -17,6 +17,7 @@ import { HeroDemo } from "./hero-demo";
 import { LandingMotion } from "./landing-motion";
 import { LandingNav } from "./landing-nav";
 import { ARRIVE_ITEM, ARRIVE_SELF } from "./motion";
+import { FAQ_ANSWER, FAQ_SUMMARY, WRAP } from "./page-styles";
 import {
   ChatLink,
   OwnerMessage,
@@ -41,7 +42,6 @@ const SERVICE_LINK = "https://app.sara.ng/services/tobi-knotless-braids";
 
 // ---------- Shared class lists (full literals so Tailwind can see them) ----------
 
-const WRAP = "mx-auto w-full max-w-page px-4 md:px-8";
 const H2 =
   "max-w-[22ch] font-display text-[clamp(1.9rem,1.3rem_+_2.2vw,3rem)] leading-[1.06] font-normal tracking-[-0.035em] text-balance";
 const SUB = "mt-3.5 max-w-[52ch] text-pretty text-muted";
@@ -278,7 +278,7 @@ const STEPS = [
   ["Sign in with Google, Facebook or Instagram.", "Your chat is connected."],
 ] as const;
 
-const FAQ = [
+export const LANDING_FAQ = [
   {
     q: "How do I use Sara?",
     a: "Reply with a number to choose what you need. Sara asks for the details and lets you check them before creating an invoice or receipt. Reply menu whenever you want to start again.",
@@ -300,10 +300,6 @@ const FAQ = [
     a: "Yes. Use the numbered menu in your Instagram DMs too.",
   },
 ] as const;
-
-const FAQ_SUMMARY =
-  "flex cursor-pointer list-none justify-between gap-4 py-[22px] font-display text-lg leading-[1.35] font-medium tracking-[-0.015em] [&::-webkit-details-marker]:hidden after:mt-1.5 after:size-3 after:flex-none after:rotate-45 after:border-r-[1.5px] after:border-b-[1.5px] after:border-accent-ink after:transition-transform after:duration-300 after:ease-out-expo after:content-[''] group-open/faq:after:translate-y-1 group-open/faq:after:-rotate-[135deg]";
-const FAQ_ANSWER = "max-w-[60ch] pb-[22px] text-muted";
 
 // ---------- Page ----------
 
@@ -834,7 +830,7 @@ export function LandingPage() {
               Questions owners ask first
             </h2>
             <div className="border-line border-t">
-              {FAQ.map(({ q, a }) => (
+              {LANDING_FAQ.map(({ q, a }) => (
                 <details key={q} className="group/faq border-line border-b">
                   <summary className={FAQ_SUMMARY}>{q}</summary>
                   <p className={FAQ_ANSWER}>{a}</p>
@@ -903,8 +899,14 @@ export function LandingPage() {
               Invoices &amp; receipts
             </a>
             <a className="hover:text-ink" href="#faq">
-              FAQ
+              Questions
             </a>
+            <Link className="hover:text-ink" href="/support">
+              Support
+            </Link>
+            <Link className="hover:text-ink" href="/support#faqs">
+              FAQs
+            </Link>
             <Link className="hover:text-ink" href="/signin">
               Sign in
             </Link>

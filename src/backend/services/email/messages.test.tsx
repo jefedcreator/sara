@@ -34,7 +34,7 @@ describe("owner emails", () => {
       name: "Tolu Adeyemi",
     });
     const { html, text } = await rendered(message);
-    expect(message.replyTo).toBeUndefined();
+    expect(message.replyTo).toBe("support@interacti.xyz");
     expect(text).toContain("Hi Tolu,");
     expect(html).toContain('href="https://app.sara.ng/onboarding"');
     // The primary button in the app's green, with green-ink text.
@@ -55,6 +55,7 @@ describe("owner emails", () => {
       amount: 25000,
       currency: "NGN",
     });
+    expect(message.replyTo).toBe("support@interacti.xyz");
     expect(message.subject).toBe(
       "New booking: Ada Okafor, Knotless braids, Thu 1 Oct at 13:00",
     );
@@ -108,6 +109,7 @@ describe("customer emails", () => {
       bookingUrl: "https://app.sara.ng/bookings/Pq8sN1xV0kL3mA6t",
     });
     const { text } = await rendered(message);
+    expect(message.replyTo).toBe(business.email);
     expect(message.subject).toContain("Sat 3 Oct at 10:00");
     expect(text).toContain("Thu 1 Oct at 13:00");
   });
@@ -121,6 +123,7 @@ describe("customer emails", () => {
       serviceSlug: "acme-braids",
       startTime: at,
     });
+    expect(message.replyTo).toBe(business.email);
     expect((await rendered(message)).html).toContain(
       'href="https://app.sara.ng/book/acme-braids"',
     );
@@ -139,6 +142,7 @@ describe("customer emails", () => {
       dueAt: new Date("2026-10-12T00:00:00.000Z"),
       url: "https://app.sara.ng/invoices/Xk39fjQ2aB7mN0pR",
     });
+    expect(message.replyTo).toBe(business.email);
     expect(message.subject).toBe("Invoice INV-1012 from Acme Salon");
     const { html, text } = await rendered(message);
     expect(text).toContain("NGN 42,000 is left to pay, due 12 Oct 2026");
@@ -158,6 +162,7 @@ describe("customer emails", () => {
       method: "Bank transfer",
       url: "https://app.sara.ng/receipts/b7T0qLm2Vn9cZ4wE",
     });
+    expect(message.replyTo).toBe(business.email);
     const { text } = await rendered(message);
     expect(text).toContain("Hi,");
     expect(text).toContain("NGN 15,000");
@@ -197,20 +202,24 @@ describe("customer emails", () => {
 
   it("links the customer's booking page from the confirmation, reminder and move", async () => {
     const bookingUrl = "https://app.sara.ng/bookings/Pq8sN1xV0kL3mA6t";
-    const confirmed = await rendered(
-      bookingConfirmedEmail({
-        origin,
-        to: "ada@example.com",
-        business,
-        serviceName: "Braids",
-        startTime: at,
-        duration: 240,
-        amount: 25000,
-        currency: "NGN",
-        receiptUrl: "https://app.sara.ng/receipts/b7T0qLm2Vn9cZ4wE",
-        bookingUrl,
-      }),
-    );
+    const booking = {
+      origin,
+      to: "ada@example.com",
+      business,
+      serviceName: "Braids",
+      startTime: at,
+      duration: 240,
+      amount: 25000,
+      currency: "NGN",
+      receiptUrl: "https://app.sara.ng/receipts/b7T0qLm2Vn9cZ4wE",
+      bookingUrl,
+    };
+    const message = bookingConfirmedEmail(booking);
+    expect(message.replyTo).toBe(business.email);
+    expect(
+      bookingConfirmedEmail({ ...booking, business: { ...business, email: null } }).replyTo,
+    ).toBeUndefined();
+    const confirmed = await rendered(message);
     expect(confirmed.html).toContain(`href="${bookingUrl}"`);
     expect(confirmed.text).toContain("View your booking");
     expect(confirmed.html).toContain('href="https://app.sara.ng/receipts/b7T0qLm2Vn9cZ4wE"');
