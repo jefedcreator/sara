@@ -103,6 +103,13 @@ export default function NotFound() {
             </Button>
           </div>
 
+          <Link
+            href="/support"
+            className="text-accent-ink mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
+          >
+            Contact support
+          </Link>
+
           {/* Quick pathways */}
           <div className="border-line mt-12 border-t pt-8">
             <h2 className="font-display text-ink text-[19px] font-medium tracking-[-0.02em]">

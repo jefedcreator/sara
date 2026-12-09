@@ -19,6 +19,8 @@ vi.mock("@/env", () => ({ env: mockedEnv }));
 import { assistantConfig, readAssistantSettings } from "./config";
 
 beforeEach(() => {
+  // Use the validated environment mock unless a test opts into the raw path.
+  vi.stubEnv("SKIP_ENV_VALIDATION", undefined);
   mockedEnv.OPENAI_API_KEY = "sk-test";
   mockedEnv.OPENAI_ASSISTANT_MODEL = "gpt-5.4-mini";
   mockedEnv.OPENAI_TRANSCRIBE_MODEL = "whisper-1";

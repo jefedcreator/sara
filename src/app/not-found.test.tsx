@@ -24,6 +24,12 @@ describe("NotFound component", () => {
     expect(html).toContain('href="/services"');
   });
 
+  it("links to support for account help", () => {
+    const html = renderToStaticMarkup(<NotFound />);
+    expect(html).toContain('href="/support"');
+    expect(html).toContain("Contact support");
+  });
+
   it("renders the signature chat card with 404 indicator and WhatsApp options", () => {
     const html = renderToStaticMarkup(<NotFound />);
     expect(html).toContain("Sara WhatsApp Assistant");

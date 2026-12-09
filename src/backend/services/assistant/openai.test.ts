@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted<{ env: {
   OPENAI_API_KEY?: string; OPENAI_ASSISTANT_MODEL: string; OPENAI_TRANSCRIBE_MODEL: string;
@@ -19,10 +19,15 @@ vi.mock("@/env", () => ({ env: state.env }));
 vi.mock("openai", () => ({ default: constructor }));
 
 beforeEach(() => {
+  vi.stubEnv("SKIP_ENV_VALIDATION", undefined);
   vi.resetModules();
   constructor.mockReset();
   state.env.OPENAI_API_KEY = "sk-test";
   state.env.ASSISTANT_ENABLED = true;
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("getOpenAI", () => {
