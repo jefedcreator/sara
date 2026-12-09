@@ -55,6 +55,8 @@ export const env = createEnv({
     // them at request time, so a typo can't stop the site booting.
     GA_PROPERTY_ID: z.string().optional(),
     GA_SERVICE_ACCOUNT_B64: z.string().optional(),
+    GSC_SITE_URL: z.string().optional(),
+    GSC_SERVICE_ACCOUNT_B64: z.string().optional(),
     GA_ENQUIRY_EVENT: z.string().optional(),
     WHATSAPP_VERIFY_TOKEN: z.string().trim().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().trim().optional(),
@@ -162,6 +164,8 @@ export const env = createEnv({
     ADMIN_ORIGIN: process.env.ADMIN_ORIGIN,
     GA_PROPERTY_ID: process.env.GA_PROPERTY_ID,
     GA_SERVICE_ACCOUNT_B64: process.env.GA_SERVICE_ACCOUNT_B64,
+    GSC_SITE_URL: process.env.GSC_SITE_URL,
+    GSC_SERVICE_ACCOUNT_B64: process.env.GSC_SERVICE_ACCOUNT_B64,
     GA_ENQUIRY_EVENT: process.env.GA_ENQUIRY_EVENT,
     WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN,
     WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID,

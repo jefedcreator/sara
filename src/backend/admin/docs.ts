@@ -34,3 +34,11 @@ export const adminAnalyticsQueryDoc = z.object({
     .enum(["7", "30", "90"])
     .describe("Window length in days ending yesterday (7, 30 or 90)"),
 });
+
+export const adminSearchConsoleQueryDoc = z.object({
+  days: z
+    .enum(["7", "30", "90"])
+    .describe(
+      "Window length in days ending on Search Console's last settled day (7, 30 or 90)",
+    ),
+});

@@ -44,6 +44,8 @@ Add these under **Settings -> Secrets and variables -> Actions**:
 | `GA_PROPERTY_ID` | Optional: numeric GA4 property ID for `/api/admin/analytics`, not the `G-` measurement id |
 | `GA_SERVICE_ACCOUNT_B64` | Optional: base64-encoded Google service account JSON key with Viewer access on the property |
 | `GA_ENQUIRY_EVENT` | Optional: GA event name counted as enquiries; unset, no Enquiries metric |
+| `GSC_SITE_URL` | Optional: the Search Console property for `/api/admin/search-console`, exactly as Search Console names it: `sc-domain:example.com`, or `https://www.example.com/` for a URL-prefix property. Unset or invalid, the endpoint answers `configured: false` |
+| `GSC_SERVICE_ACCOUNT_B64` | Optional: base64-encoded Google service account JSON key with access to that property; unset, `GA_SERVICE_ACCOUNT_B64` is used |
 | `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET` | Optional: payments |
 | `MONO_CLIENT_ID`, `MONO_SECRET_KEY`, `NEXT_PUBLIC_MONO_PUBLIC_KEY` | Optional: Mono bank connect |
 | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`, `META_APP_SECRET` | Optional: WhatsApp Cloud API |

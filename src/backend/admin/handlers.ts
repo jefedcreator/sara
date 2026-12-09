@@ -5,6 +5,10 @@ import { NextResponse } from "next/server";
 import type { ApiResponse, PaginatedApiResponse } from "@/types";
 import { readAnalytics, type AdminAnalytics } from "./kit/analytics";
 import {
+  readSearchConsole,
+  type AdminSearchConsole,
+} from "./kit/search-console";
+import {
   createRecord,
   deleteRecord,
   listRecords,
@@ -144,6 +148,18 @@ export const analyticsHandler = async (
   const response: ApiResponse<AdminAnalytics> = {
     status: 200,
     message: "Analytics retrieved",
+    data,
+  };
+  return NextResponse.json(response);
+};
+
+export const searchConsoleHandler = async (
+  request: AuthRequest<null, null, AdminAnalyticsQuery>,
+): Promise<Response> => {
+  const data = await readSearchConsole(request.query!.days);
+  const response: ApiResponse<AdminSearchConsole> = {
+    status: 200,
+    message: "Search Console retrieved",
     data,
   };
   return NextResponse.json(response);

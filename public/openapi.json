@@ -37,6 +37,23 @@
           "days"
         ]
       },
+      "adminSearchConsoleQueryDoc": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "string",
+            "enum": [
+              "7",
+              "30",
+              "90"
+            ],
+            "description": "Window length in days ending on Search Console's last settled day (7, 30 or 90)"
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
       "adminListQueryDoc": {
         "type": "object",
         "properties": {
@@ -4007,6 +4024,46 @@
               "description": "Window length in days ending yesterday (7, 30 or 90)"
             },
             "description": "Window length in days ending yesterday (7, 30 or 90)"
+          }
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/admin/search-console": {
+      "get": {
+        "operationId": "get-admin-search-console",
+        "summary": "",
+        "description": "Admin Search Console: clicks, impressions, click-through rate, average position, daily clicks and the top searches and pages for the requested window. Answers 404 unless the admin API is switched on with ADMIN_API_TOKEN.",
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "7",
+                "30",
+                "90"
+              ],
+              "description": "Window length in days ending on Search Console's last settled day (7, 30 or 90)"
+            },
+            "description": "Window length in days ending on Search Console's last settled day (7, 30 or 90)"
           }
         ],
         "security": [

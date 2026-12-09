@@ -153,6 +153,9 @@ describe("sara admin registry", () => {
 
   it("no resource is keyed analytics", () =>
     expect(resolved.byKey.has("analytics")).toBe(false));
+
+  it("no resource is keyed search-console", () =>
+    expect(resolved.byKey.has("search-console")).toBe(false));
 });
 
 describe("the customers nameKey hook", () => {
