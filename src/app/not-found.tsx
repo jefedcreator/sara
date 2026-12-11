@@ -9,6 +9,7 @@ import {
   WhatsappLogo,
 } from "@phosphor-icons/react/dist/ssr";
 
+import { InteractiCredit } from "@/components/interacti-credit";
 import { ArrowDisc, Button, Wordmark } from "@/primitives";
 import { whatsappHref } from "@/utils/whatsapp";
 
@@ -288,6 +289,7 @@ export default function NotFound() {
           <p className="text-faint text-xs">
             Run the whole business from the chat you already live in.
           </p>
+          <InteractiCredit />
         </div>
       </footer>
     </div>

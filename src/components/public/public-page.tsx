@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { InteractiCredit } from "@/components/interacti-credit";
 import { Wordmark } from "@/primitives";
 import { cn } from "@/utils/cn";
 
@@ -37,9 +38,12 @@ export function PublicPage({
           </p>
         </header>
         {children}
-        <footer className="text-faint mt-16 flex items-center gap-2 text-[13px]">
-          {credit} by{" "}
-          <Wordmark accent={false} className="text-faint text-[17px]" />
+        <footer className="text-faint mt-16 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-[13px]">
+          <div className="flex items-center gap-2">
+            {credit} by{" "}
+            <Wordmark accent={false} className="text-faint text-[17px]" />
+          </div>
+          <InteractiCredit />
         </footer>
       </div>
     </main>

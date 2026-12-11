@@ -8,6 +8,7 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { InteractiCredit } from "@/components/interacti-credit";
 import { LogoMark, Wordmark } from "@/primitives";
 import { cn } from "@/utils/cn";
 import { whatsappHref } from "@/utils/whatsapp";
@@ -911,9 +912,10 @@ export function LandingPage() {
               Sign in
             </Link>
           </nav>
-          <p className="ml-auto max-[700px]:ml-0 max-[700px]:w-full">
-            © 2026 Sara. Made in Lagos.
-          </p>
+          <div className="ml-auto flex flex-wrap items-center gap-x-6 gap-y-2 max-[700px]:ml-0 max-[700px]:w-full">
+            <p>© 2026 Sara. Made in Lagos.</p>
+            <InteractiCredit />
+          </div>
         </div>
       </footer>
     </LandingMotion>

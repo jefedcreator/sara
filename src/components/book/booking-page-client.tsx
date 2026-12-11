@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { PublicServiceDto } from "@/types";
 
 import type { BookingDetailsFormSchema } from "@/backend/validators/booking.validator";
+import { InteractiCredit } from "@/components/interacti-credit";
 import { useCreatePublicBookingMutation } from "@/hooks/mutations/use-booking-mutations";
 import { publicServiceKeys } from "@/hooks/queries/use-public-service";
 import { Button, StatusPill, Wordmark } from "@/primitives";
@@ -163,8 +164,11 @@ export function BookingPageClient({ slug, today, initialService: service }: Book
           </section>
         </div>
 
-        <footer className="text-faint mt-16 hidden items-center gap-2 text-[13px] lg:flex">
-          Bookings by <Wordmark accent={false} className="text-faint text-[17px]" />
+        <footer className="text-faint mt-16 hidden flex-wrap items-center justify-between gap-x-6 gap-y-3 text-[13px] lg:flex">
+          <div className="flex items-center gap-2">
+            Bookings by <Wordmark accent={false} className="text-faint text-[17px]" />
+          </div>
+          <InteractiCredit />
         </footer>
       </div>
 
