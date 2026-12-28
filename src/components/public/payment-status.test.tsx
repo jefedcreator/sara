@@ -7,6 +7,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { publicBusinessSelect } from "@/backend/selects";
+import { paymentFormSchema } from "@/backend/validators/document-form.validator";
 import {
   receiptValidatorSchema,
   updateReceiptValidatorSchema,
@@ -287,6 +288,18 @@ describe("public pages rendering and gating", () => {
     const orderHtml = renderToStaticMarkup(<OrderPage order={BASE_ORDER} />);
     expect(orderHtml).toContain("Checking your payment…");
     expect(orderHtml).not.toMatch(/paystack/i);
+
+    const reviewOrderHtml = renderToStaticMarkup(
+      <OrderPage order={{ ...BASE_ORDER, paymentStatus: "review" }} />,
+    );
+    expect(reviewOrderHtml).toContain("do not pay again");
+    expect(reviewOrderHtml).toContain('Frontal wig — 20&quot;');
+
+    const retryOrderHtml = renderToStaticMarkup(
+      <OrderPage order={{ ...BASE_ORDER, paymentStatus: "retry" }} />,
+    );
+    expect(retryOrderHtml).toContain("Payment did not complete. Try again.");
+    expect(retryOrderHtml).toContain('Frontal wig — 20&quot;');
   });
 
   it("hides second payment button on invoice when checking or under review (stale tab guard)", () => {
@@ -349,6 +362,22 @@ describe("manual receipts, provider display, and publicBusinessSelect", () => {
     }
   });
 
+  it("restricts manual invoice payment form inputs to CASH or BANK_TRANSFER", () => {
+    const schema = paymentFormSchema(50000);
+    for (const method of ["CASH", "BANK_TRANSFER"] as const) {
+      expect(
+        schema.safeParse({ amount: "20000", paymentMethod: method, withReceipt: true })
+          .success,
+      ).toBe(true);
+    }
+    for (const method of ["PAYSTACK", "STRIPE", "BACHS"]) {
+      expect(
+        schema.safeParse({ amount: "20000", paymentMethod: method, withReceipt: true })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it("renders historical Paystack receipts as Paystack and verified BACHS receipts as Bachs without Edit", () => {
     const baseReceipt: ReceiptDto = {
       id: "rcp_1",
@@ -405,6 +434,16 @@ describe("manual receipts, provider display, and publicBusinessSelect", () => {
     );
     expect(bachsHtml).toContain("Bachs");
     expect(bachsHtml).not.toContain(">Edit<");
+
+    // Payment-linked receipt with unhydrated `payment: null` is also non-editable
+    const linkedCashHtml = renderToStaticMarkup(
+      <ReceiptRow
+        receipt={{ ...baseReceipt, paymentId: "pay_2", payment: null, paymentMethod: "CASH" }}
+        link="https://app.sara.ng/receipts/pub_rcp_1"
+        onEdit={vi.fn()}
+      />,
+    );
+    expect(linkedCashHtml).not.toContain(">Edit<");
   });
 
   it("keeps publicBusinessSelect free of all account and credential fields", () => {

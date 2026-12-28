@@ -90,13 +90,14 @@ export function OrderPage({ order }: { order: PublicOrder }) {
         <div className="animate-rise-2 mt-8">
           <AwaitConfirmation statusPath={statusPath} />
         </div>
-      ) : (
+      ) : paymentStatus === "paid" ? (
+        <p className="text-accent-ink animate-rise-2 mt-6 text-[15px] font-semibold">
+          {paymentStatusText("paid")}
+        </p>
+      ) : null}
+
+      {!(awaiting && paymentStatus === "checking") ? (
         <>
-          {paymentStatus === "paid" ? (
-            <p className="text-accent-ink animate-rise-2 mt-6 text-[15px] font-semibold">
-              {paymentStatusText("paid")}
-            </p>
-          ) : null}
           {/* The order itself: the same white sheet invoices and receipts wear. */}
           <section
             aria-label="Order details"
@@ -154,7 +155,7 @@ export function OrderPage({ order }: { order: PublicOrder }) {
             </Button>
           ) : null}
         </>
-      )}
+      ) : null}
     </PublicPage>
   );
 }

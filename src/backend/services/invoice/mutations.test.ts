@@ -213,18 +213,21 @@ describe("invoiceMutations.recordPaymentInTransaction", () => {
     expect(txMock.payment.create).not.toHaveBeenCalled();
   });
 
-  it("rejects invalid payment method (must be CASH or BANK_TRANSFER)", async () => {
-    await expect(
-      invoiceMutations.recordPaymentInTransaction(txMock, "biz_1", "inv_1", {
-        amountMinor: 500000,
-        method: "CARD" as any,
-        createReceipt: false,
-        paidAt: new Date("2026-11-04T10:00:00Z"),
-      }),
-    ).rejects.toThrow("Choose cash or bank transfer");
+  it.each(["CARD", "PAYSTACK", "STRIPE", "BACHS"])(
+    "rejects %s payment method (must be CASH or BANK_TRANSFER)",
+    async (method) => {
+      await expect(
+        invoiceMutations.recordPaymentInTransaction(txMock, "biz_1", "inv_1", {
+          amountMinor: 500000,
+          method: method as any,
+          createReceipt: false,
+          paidAt: new Date("2026-11-04T10:00:00Z"),
+        }),
+      ).rejects.toThrow("Choose cash or bank transfer");
 
-    expect(txMock.payment.create).not.toHaveBeenCalled();
-  });
+      expect(txMock.payment.create).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     [new Date("invalid-date"), "invalid Date object"],
