@@ -87,3 +87,47 @@ export function buildBachsPath(
   const cleanPrefix = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
   return `${cleanPrefix}/${encodeBachsId(id)}${suffix}`;
 }
+
+export const checkoutPricingSchema = z
+  .object({
+    currency: z.string().trim().min(1),
+    amount: z.union([z.string().trim().min(1), z.number().finite()]),
+  })
+  .passthrough();
+
+export const checkoutSessionResponseSchema = z
+  .object({
+    checkout_id: z.string().trim().min(1),
+    checkout_url: checkoutUrl,
+    status: z.string().trim().min(1),
+    reference: z.string().trim().min(1),
+    pricing: checkoutPricingSchema,
+    platform_fee: z
+      .union([z.string().trim().min(1), z.number().finite(), z.null()])
+      .optional(),
+    expires_at: z.union([z.string().trim().min(1), z.number().finite()]),
+  })
+  .passthrough();
+
+export type CheckoutSessionResponse = z.output<
+  typeof checkoutSessionResponseSchema
+>;
+
+/**
+ * Parses a provider timestamp represented as either an ISO-8601 string or a
+ * Unix epoch number (seconds or milliseconds). Returns `null` when invalid.
+ */
+export function parseProviderTimestamp(
+  raw: string | number | undefined,
+): Date | null {
+  if (raw === undefined) return null;
+  const ms =
+    typeof raw === "number"
+      ? raw < 1_000_000_000_000
+        ? raw * 1000
+        : raw
+      : Date.parse(raw);
+  if (!Number.isFinite(ms)) return null;
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
