@@ -4,10 +4,12 @@ import type { OwnerPaymentStatus } from "@/types";
 
 import {
   createSingleFlightGuard,
+  executePaymentRefresh,
   formatFeeDisclosure,
   isChatLinkPath,
   PaymentSetup,
   resolvePaymentViewState,
+  triggerReturnRefreshOnce,
   type PaymentSetupProps,
 } from "./payment-setup";
 
@@ -183,6 +185,66 @@ describe("PaymentSetup", () => {
     release();
     expect(await first).toBe("ok");
     expect(guard.isActive()).toBe(false);
+  });
+
+  it("triggers one-shot authenticated refresh on return and surfaces manual Retry refresh when offline", async () => {
+    const updatedStatus: OwnerPaymentStatus = {
+      ...BASE_STATUS,
+      connected: true,
+      state: "ACTIVE",
+      enrolled: true,
+      card: true,
+      transfer: true,
+      payouts: true,
+      bankReady: true,
+      canCollect: true,
+    };
+
+    const onRefresh = vi
+      .fn<() => Promise<OwnerPaymentStatus>>()
+      .mockRejectedValueOnce(new Error("Network Error"))
+      .mockResolvedValueOnce(updatedStatus);
+
+    const triggered = { current: false };
+    let firstOutcome: Awaited<ReturnType<typeof executePaymentRefresh>> | null =
+      null;
+
+    const didRunFirst = await triggerReturnRefreshOnce("return", triggered, async () => {
+      firstOutcome = await executePaymentRefresh(onRefresh, { isOffline: true });
+    });
+    const didRunSecond = await triggerReturnRefreshOnce("return", triggered, async () => {
+      await executePaymentRefresh(onRefresh);
+    });
+
+    expect(didRunFirst).toBe(true);
+    expect(didRunSecond).toBe(false);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(firstOutcome).toEqual({
+      ok: false,
+      retryAvailable: true,
+      error:
+        "You appear to be offline. Reconnect and retry refreshing your payment status.",
+    });
+
+    // Rendered UI shows the offline error notice and manual Retry refresh button
+    const failedOutcome = firstOutcome as Awaited<
+      ReturnType<typeof executePaymentRefresh>
+    > | null;
+    const failedHtml = renderSetup({
+      status: { ...BASE_STATUS, connected: true, state: "VERIFYING" },
+      returnedWith: "return",
+      initialRefreshError:
+        failedOutcome && !failedOutcome.ok ? failedOutcome.error : null,
+    });
+    expect(failedHtml).toContain("You appear to be offline");
+    expect(failedHtml).toContain("Retry refresh");
+
+    // Manual retry succeeds and returns the refreshed active status
+    const retryOutcome = await executePaymentRefresh(onRefresh, {
+      isOffline: false,
+    });
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+    expect(retryOutcome).toEqual({ ok: true, status: updatedStatus });
   });
 
   it("prioritizes chat linking when next is a /link path", () => {

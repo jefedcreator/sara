@@ -49,7 +49,16 @@ export const getOwnerPaymentStatus = cache(
   async (
     businessId: string,
   ): Promise<{ status: OwnerPaymentStatus; platformFeeBps: number | undefined }> => {
-    const config = readBachsConfig();
+    let config;
+    try {
+      config = readBachsConfig();
+    } catch {
+      return {
+        status: toOwnerPaymentStatus(null, "off"),
+        platformFeeBps: undefined,
+      };
+    }
+
     const merchant = await db.merchantAccount.findUnique({
       where: {
         businessId_environment: {

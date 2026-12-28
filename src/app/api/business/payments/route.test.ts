@@ -245,17 +245,19 @@ describe("POST /api/business/payments", () => {
     expect(crossSiteFetch.status).toBe(403);
   });
 
-  it("returns 422 on missing body or extra cross-merchant fields", async () => {
+  it("returns 422 with no-store on missing body or extra cross-merchant fields", async () => {
     const emptyRes = await POST(makePostRequest(undefined), {
       params: Promise.resolve({}),
     });
     expect(emptyRes.status).toBe(422);
+    expect(emptyRes.headers.get("cache-control")).toBe("no-store");
 
     const extraFieldRes = await POST(
       makePostRequest({ action: "dashboard", accountId: "acct_other" }),
       { params: Promise.resolve({}) },
     );
     expect(extraFieldRes.status).toBe(422);
+    expect(extraFieldRes.headers.get("cache-control")).toBe("no-store");
     expect(mockedAccountLink).not.toHaveBeenCalled();
   });
 

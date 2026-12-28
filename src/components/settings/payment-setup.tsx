@@ -95,6 +95,48 @@ export function createSingleFlightGuard() {
   };
 }
 
+/** Executes a payment-status refresh and classifies offline/network failures for retry UI. */
+export async function executePaymentRefresh(
+  onRefresh: () => Promise<OwnerPaymentStatus>,
+  options?: { isOffline?: boolean },
+): Promise<
+  | { ok: true; status: OwnerPaymentStatus }
+  | { ok: false; error: string; retryAvailable: true }
+> {
+  try {
+    const status = await onRefresh();
+    return { ok: true, status };
+  } catch (err) {
+    const offline =
+      options?.isOffline ??
+      (typeof navigator !== "undefined" && navigator.onLine === false);
+    return {
+      ok: false,
+      retryAvailable: true,
+      error: offline
+        ? "You appear to be offline. Reconnect and retry refreshing your payment status."
+        : errorMessage(
+            err,
+            "We couldn't refresh your payment status. Check your connection and try again.",
+          ),
+    };
+  }
+}
+
+/** Triggers a one-shot authenticated refresh when returning from Bachs (`?payments=return`). */
+export async function triggerReturnRefreshOnce(
+  returnedWith: PaymentReturnMode,
+  alreadyTriggered: { current: boolean },
+  runRefresh: () => Promise<void>,
+): Promise<boolean> {
+  if (returnedWith !== "return" || alreadyTriggered.current) {
+    return false;
+  }
+  alreadyTriggered.current = true;
+  await runRefresh();
+  return true;
+}
+
 export interface PaymentSetupProps {
   status: OwnerPaymentStatus;
   businessName: string;
@@ -103,6 +145,7 @@ export interface PaymentSetupProps {
   defaultOwnerName?: string;
   platformFeeBps?: number;
   returnedWith?: PaymentReturnMode;
+  initialRefreshError?: string | null;
   variant?: "settings" | "onboarding";
   onSkip?: () => void;
   onNavigate?: (url: string) => void;
@@ -129,6 +172,7 @@ export function PaymentSetup({
   defaultOwnerName = "",
   platformFeeBps,
   returnedWith = null,
+  initialRefreshError = null,
   variant = "settings",
   onSkip,
   onNavigate,
@@ -141,8 +185,10 @@ export function PaymentSetup({
   const [pendingAction, setPendingAction] = useState<
     "start" | "resume" | "refresh" | "dashboard" | null
   >(null);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [error, setError] = useState<string | null>(initialRefreshError);
+  const [refreshFailed, setRefreshFailed] = useState(
+    Boolean(initialRefreshError),
+  );
   const [returnChecked, setReturnChecked] = useState(false);
 
   const initialOwner = splitOwnerName(defaultOwnerName);
@@ -175,19 +221,14 @@ export function PaymentSetup({
       setRefreshFailed(false);
       setPendingAction("refresh");
       try {
-        const nextStatus = await onRefresh();
-        setStatus(nextStatus);
-        setReturnChecked(true);
-      } catch (err) {
-        setRefreshFailed(true);
-        setError(
-          typeof navigator !== "undefined" && navigator.onLine === false
-            ? "You appear to be offline. Reconnect and retry refreshing your payment status."
-            : errorMessage(
-                err,
-                "We couldn't refresh your payment status. Check your connection and try again.",
-              ),
-        );
+        const result = await executePaymentRefresh(onRefresh);
+        if (result.ok) {
+          setStatus(result.status);
+          setReturnChecked(true);
+        } else {
+          setRefreshFailed(result.retryAvailable);
+          setError(result.error);
+        }
       } finally {
         setPendingAction(null);
       }
@@ -195,10 +236,7 @@ export function PaymentSetup({
   }, [onRefresh]);
 
   useEffect(() => {
-    if (returnedWith === "return" && !autoRefreshedRef.current) {
-      autoRefreshedRef.current = true;
-      void handleRefresh();
-    }
+    void triggerReturnRefreshOnce(returnedWith, autoRefreshedRef, handleRefresh);
   }, [returnedWith, handleRefresh]);
 
   const handleStart = async (event: FormEvent<HTMLFormElement>) => {

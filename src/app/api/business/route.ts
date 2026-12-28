@@ -1,6 +1,7 @@
 import {
   authMiddleware,
   bodyValidatorMiddleware,
+  sameOriginMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import {
@@ -145,7 +146,11 @@ export const POST = withMiddleware<BusinessValidatorSchema, null, null>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(businessValidatorSchema)],
+  [
+    authMiddleware,
+    sameOriginMiddleware,
+    bodyValidatorMiddleware(businessValidatorSchema),
+  ],
 );
 
 /**
@@ -233,7 +238,11 @@ export const PUT = withMiddleware<UpdateBusinessValidatorSchema, null, null>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(updateBusinessValidatorSchema)],
+  [
+    authMiddleware,
+    sameOriginMiddleware,
+    bodyValidatorMiddleware(updateBusinessValidatorSchema),
+  ],
 );
 
 /**
@@ -307,5 +316,5 @@ export const DELETE = withMiddleware<null, null, null>(
       );
     }
   },
-  [authMiddleware],
+  [authMiddleware, sameOriginMiddleware],
 );

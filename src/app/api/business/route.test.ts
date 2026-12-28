@@ -87,12 +87,15 @@ const SECRET_KEYS = [
   "googleCalendarConnectedAt",
 ];
 
-function multipartRequest(form: FormData) {
+function multipartRequest(form: FormData, origin = "http://localhost:3000") {
   const request = createMockRequest({
     method: "POST",
     url: "http://localhost:3000/api/business",
     cookies: authenticatedCookies(),
-    headers: { "content-type": "multipart/form-data; boundary=test" },
+    headers: {
+      "content-type": "multipart/form-data; boundary=test",
+      origin,
+    },
   });
   request.formData = async () => form;
   return request;
@@ -156,7 +159,10 @@ describe("PUT /api/business", () => {
     const request = createMockRequest({
       method: "PUT",
       cookies: authenticatedCookies(),
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+      },
       body: {
         sells: "BOTH",
         offersDelivery: true,
@@ -195,7 +201,10 @@ describe("PUT /api/business", () => {
     const request = createMockRequest({
       method: "PUT",
       cookies: authenticatedCookies(),
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+      },
       body: { offersPickup: true },
     });
 
@@ -210,6 +219,23 @@ describe("PUT /api/business", () => {
     );
   });
 
+  it("rejects cross-origin PUT requests with 403", async () => {
+    const request = createMockRequest({
+      method: "PUT",
+      cookies: authenticatedCookies(),
+      headers: {
+        "content-type": "application/json",
+        origin: "https://evil.example",
+      },
+      body: { offersPickup: true },
+    });
+
+    const response = await PUT(request, { params: Promise.resolve({}) });
+
+    expect(response.status).toBe(403);
+    expect(mockedDb.business.update).not.toHaveBeenCalled();
+  });
+
   it("refuses pickup without a business address", async () => {
     mockAuthenticatedSession(mockedDb, {
       user: USER,
@@ -219,7 +245,10 @@ describe("PUT /api/business", () => {
     const request = createMockRequest({
       method: "PUT",
       cookies: authenticatedCookies(),
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+      },
       body: { offersPickup: true },
     });
 
@@ -240,7 +269,10 @@ describe("PUT /api/business", () => {
     const request = createMockRequest({
       method: "PUT",
       cookies: authenticatedCookies(),
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+      },
       body: { address: "" },
     });
 
@@ -259,7 +291,10 @@ describe("PUT /api/business", () => {
     const request = createMockRequest({
       method: "PUT",
       cookies: authenticatedCookies(),
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+      },
       body: { deliveryFee: null },
     });
 
@@ -339,6 +374,17 @@ describe("POST /api/business", () => {
     expect(response.status).toBe(422);
     expect(mockedDb.business.create).not.toHaveBeenCalled();
   });
+
+  it("rejects cross-origin POST requests with 403", async () => {
+    mockAuthenticatedSession(mockedDb, { user: USER, business: null });
+    const response = await POST(
+      multipartRequest(buildForm(), "https://evil.example"),
+      { params: Promise.resolve({}) },
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockedDb.business.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("DELETE /api/business", () => {
@@ -351,6 +397,7 @@ describe("DELETE /api/business", () => {
     const request = createMockRequest({
       method: "DELETE",
       cookies: authenticatedCookies(),
+      headers: { origin: "http://localhost:3000" },
     });
 
     const response = await DELETE(request, { params: Promise.resolve({}) });
@@ -361,6 +408,24 @@ describe("DELETE /api/business", () => {
     expect(mockedDb.business.delete).toHaveBeenCalledWith({
       where: { ownerId: USER.id },
     });
+  });
+
+  it("rejects cross-origin DELETE requests with 403", async () => {
+    mockAuthenticatedSession(mockedDb, {
+      user: USER,
+      business: { ...BUSINESS, paystackSubaccountCode: null },
+    });
+
+    const request = createMockRequest({
+      method: "DELETE",
+      cookies: authenticatedCookies(),
+      headers: { origin: "https://evil.example" },
+    });
+
+    const response = await DELETE(request, { params: Promise.resolve({}) });
+
+    expect(response.status).toBe(403);
+    expect(mockedDb.business.delete).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -383,6 +448,7 @@ describe("DELETE /api/business", () => {
       const request = createMockRequest({
         method: "DELETE",
         cookies: authenticatedCookies(),
+        headers: { origin: "http://localhost:3000" },
       });
 
       const response = await DELETE(request, { params: Promise.resolve({}) });
@@ -398,6 +464,7 @@ describe("DELETE /api/business", () => {
     const request = createMockRequest({
       method: "DELETE",
       cookies: authenticatedCookies(),
+      headers: { origin: "http://localhost:3000" },
     });
 
     const response = await DELETE(request, { params: Promise.resolve({}) });

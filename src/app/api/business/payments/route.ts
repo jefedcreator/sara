@@ -109,35 +109,53 @@ function resumeActionForState(rawState: string): AccountLinkAction {
   return "onboarding";
 }
 
+function withNoStore<
+  T extends (
+    req: Request,
+    context: { params: Promise<Record<string, string>> },
+  ) => Promise<Response>,
+>(handler: T): T {
+  return (async (
+    req: Request,
+    context: { params: Promise<Record<string, string>> },
+  ) => {
+    const response = await handler(req, context);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }) as T;
+}
+
 /**
  * @description Returns the authenticated owner's current Bachs Connect payment
  *              readiness status without making any state changes.
  * @auth bearer
  */
-export const GET = withMiddleware<null, null, null>(
-  async (request) => {
-    const business = requireOwnedBusiness(request);
-    const config = readBachsConfig();
+export const GET = withNoStore(
+  withMiddleware<null, null, null>(
+    async (request) => {
+      const business = requireOwnedBusiness(request);
+      const config = readBachsConfig();
 
-    const merchant = await db.merchantAccount.findUnique({
-      where: {
-        businessId_environment: {
-          businessId: business.id,
-          environment: config.environment,
+      const merchant = await db.merchantAccount.findUnique({
+        where: {
+          businessId_environment: {
+            businessId: business.id,
+            environment: config.environment,
+          },
         },
-      },
-    });
+      });
 
-    const status = toOwnerPaymentStatus(merchant, config.mode);
+      const status = toOwnerPaymentStatus(merchant, config.mode);
 
-    return jsonNoStore<OwnerPaymentStatus>({
-      status: 200,
-      message: "Payment status retrieved successfully",
-      data: status,
-    });
-  },
-  [authMiddleware],
-  paymentsErrorFormatter,
+      return jsonNoStore<OwnerPaymentStatus>({
+        status: 200,
+        message: "Payment status retrieved successfully",
+        data: status,
+      });
+    },
+    [authMiddleware],
+    paymentsErrorFormatter,
+  ),
 );
 
 /**
@@ -147,82 +165,84 @@ export const GET = withMiddleware<null, null, null>(
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<SetupBody, null, null>(
-  async (request) => {
-    const business = requireOwnedBusiness(request);
-    const payload = request.validatedData!;
-    const config = readBachsConfig();
+export const POST = withNoStore(
+  withMiddleware<SetupBody, null, null>(
+    async (request) => {
+      const business = requireOwnedBusiness(request);
+      const payload = request.validatedData!;
+      const config = readBachsConfig();
 
-    if (payload.action === "start") {
-      assertNgnCollectionSupported(business.currency);
-      const merchant = await openAccount(business.id, payload);
-      const url = await accountLink(merchant.id, "onboarding");
-      return jsonNoStore<{ url: string }>({
-        status: 200,
-        message: "Payment setup link created",
-        data: { url },
-      });
-    }
-
-    const merchant = await db.merchantAccount.findUnique({
-      where: {
-        businessId_environment: {
-          businessId: business.id,
-          environment: config.environment,
-        },
-      },
-    });
-
-    if (payload.action === "refresh") {
-      if (!merchant?.accountId) {
-        return jsonNoStore<OwnerPaymentStatus>({
+      if (payload.action === "start") {
+        assertNgnCollectionSupported(business.currency);
+        const merchant = await openAccount(business.id, payload);
+        const url = await accountLink(merchant.id, "onboarding");
+        return jsonNoStore<{ url: string }>({
           status: 200,
-          message: "Payment status retrieved successfully",
-          data: toOwnerPaymentStatus(merchant, config.mode),
+          message: "Payment setup link created",
+          data: { url },
         });
       }
-      const updated = await refreshAccount(merchant.id);
-      return jsonNoStore<OwnerPaymentStatus>({
-        status: 200,
-        message: "Payment status refreshed",
-        data: toOwnerPaymentStatus(updated, config.mode),
+
+      const merchant = await db.merchantAccount.findUnique({
+        where: {
+          businessId_environment: {
+            businessId: business.id,
+            environment: config.environment,
+          },
+        },
       });
-    }
 
-    if (!merchant?.accountId) {
-      throw new NotFoundException("Payment setup has not been started yet");
-    }
+      if (payload.action === "refresh") {
+        if (!merchant?.accountId) {
+          return jsonNoStore<OwnerPaymentStatus>({
+            status: 200,
+            message: "Payment status retrieved successfully",
+            data: toOwnerPaymentStatus(merchant, config.mode),
+          });
+        }
+        const updated = await refreshAccount(merchant.id);
+        return jsonNoStore<OwnerPaymentStatus>({
+          status: 200,
+          message: "Payment status refreshed",
+          data: toOwnerPaymentStatus(updated, config.mode),
+        });
+      }
 
-    if (payload.action === "resume") {
-      assertNgnCollectionSupported(business.currency);
-      const linkAction = resumeActionForState(merchant.state);
-      const url = await accountLink(merchant.id, linkAction);
+      if (!merchant?.accountId) {
+        throw new NotFoundException("Payment setup has not been started yet");
+      }
+
+      if (payload.action === "resume") {
+        assertNgnCollectionSupported(business.currency);
+        const linkAction = resumeActionForState(merchant.state);
+        const url = await accountLink(merchant.id, linkAction);
+        return jsonNoStore<{ url: string }>({
+          status: 200,
+          message: "Payment setup link created",
+          data: { url },
+        });
+      }
+
+      // payload.action === "dashboard"
+      const state = normalizeMerchantState(merchant.state);
+      if (state !== "ACTIVE" || !merchant.payouts) {
+        throw new ForbiddenException(
+          "Payout dashboard is available once your payment account is active and payouts are enabled.",
+        );
+      }
+
+      const url = await accountLink(merchant.id, "dashboard");
       return jsonNoStore<{ url: string }>({
         status: 200,
-        message: "Payment setup link created",
+        message: "Payout dashboard link created",
         data: { url },
       });
-    }
-
-    // payload.action === "dashboard"
-    const state = normalizeMerchantState(merchant.state);
-    if (state !== "ACTIVE" || !merchant.payouts) {
-      throw new ForbiddenException(
-        "Payout dashboard is available once your payment account is active and payouts are enabled.",
-      );
-    }
-
-    const url = await accountLink(merchant.id, "dashboard");
-    return jsonNoStore<{ url: string }>({
-      status: 200,
-      message: "Payout dashboard link created",
-      data: { url },
-    });
-  },
-  [
-    authMiddleware,
-    sameOriginMiddleware,
-    bodyValidatorMiddleware(paymentSetupSchema),
-  ],
-  paymentsErrorFormatter,
+    },
+    [
+      authMiddleware,
+      sameOriginMiddleware,
+      bodyValidatorMiddleware(paymentSetupSchema),
+    ],
+    paymentsErrorFormatter,
+  ),
 );
