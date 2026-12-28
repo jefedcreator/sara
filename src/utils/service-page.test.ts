@@ -23,6 +23,7 @@ const BRAIDS: ServicePage = {
   minUnits: 1,
   maxUnits: 30,
   businessName: "Acme Salon",
+  isPaymentReady: true,
   others: [],
 };
 
@@ -89,15 +90,22 @@ describe("serviceMetadata", () => {
     const metadata = serviceMetadata(BRAIDS, "/services/acme-knotless-braids");
     expect(metadata.title).toBe("Knotless braids · Acme Salon");
     expect(metadata.description).toBe(
-      "NGN 25,000 for 4 hr with Acme Salon. Pick a time and pay with Paystack.",
+      "NGN 25,000 for 4 hr with Acme Salon. Pick a time and pay online.",
     );
     expect(metadata.alternates?.canonical).toBe(
       "https://app.sara.ng/services/acme-knotless-braids",
     );
     expect(metadata.robots).toBeUndefined();
     expect(serviceMetadata(STAY, "/services/lekki-4b").description).toBe(
-      "NGN 85,000 a night with Lekki Stays. Pick your dates and pay with Paystack.",
+      "NGN 85,000 a night with Lekki Stays. Pick your dates and pay online.",
     );
+  });
+
+  it("tells the customer to message the business when online booking is off", () => {
+    expect(
+      serviceMetadata({ ...BRAIDS, isPaymentReady: false }, "/services/acme-knotless-braids")
+        .description,
+    ).toBe("NGN 25,000 for 4 hr with Acme Salon. Message Acme Salon to book.");
   });
 
   it("previews an unknown or paused service as a dead link, unindexed", () => {

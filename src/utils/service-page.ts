@@ -26,6 +26,8 @@ export type ServicePage = ServiceSummary & {
   minUnits: number;
   maxUnits: number;
   businessName: string;
+  /** Whether the business can currently accept online booking payments. */
+  isPaymentReady: boolean;
   /** Up to six other live services from the same business, newest first. */
   others: ServiceSummary[];
 };
@@ -96,9 +98,12 @@ export function serviceMetadata(page: ServicePage | null, path: string): Metadat
     page.bookingMode === "SLOT"
       ? `${price} for ${formatDuration(page.duration)}`
       : `${price} a ${unitNoun(page.bookingMode, 1)}`;
+  const next = page.isPaymentReady
+    ? `${SERVICE_PICK[page.bookingMode]} and pay online.`
+    : `Message ${page.businessName} to book.`;
   return pageMetadata({
     title: `${page.name} · ${page.businessName}`,
-    description: `${cost} with ${page.businessName}. ${SERVICE_PICK[page.bookingMode]} and pay with Paystack.`,
+    description: `${cost} with ${page.businessName}. ${next}`,
     path,
   });
 }

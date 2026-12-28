@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "@phosphor-icons/react/dist/ssr";
+import Link from "next/link";
 import { useState } from "react";
 import type { ServiceDto } from "@/types";
 
@@ -125,7 +126,14 @@ export function ServicesPageClient({
 
       {!isPaymentReady ? (
         <Notice tone="danger">
-          Your bank account isn&apos;t linked, so booking links can&apos;t take payments yet.
+          Online payments aren&apos;t active yet, so booking links can&apos;t take
+          payments.{" "}
+          <Link
+            href="/settings#payments"
+            className="font-semibold underline decoration-current underline-offset-4"
+          >
+            Open payment settings
+          </Link>
         </Notice>
       ) : null}
       {notice ? <Notice tone="neutral">{notice}</Notice> : null}

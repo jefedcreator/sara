@@ -9,7 +9,7 @@ import type { BookingDetailsFormSchema } from "@/backend/validators/booking.vali
 import { InteractiCredit } from "@/components/interacti-credit";
 import { useCreatePublicBookingMutation } from "@/hooks/mutations/use-booking-mutations";
 import { publicServiceKeys } from "@/hooks/queries/use-public-service";
-import { Button, StatusPill, Wordmark } from "@/primitives";
+import { Button, Notice, StatusPill, Wordmark } from "@/primitives";
 import { errorMessage } from "@/utils/axios";
 import { formatDuration, formatMoney, formatSlotTime, serviceLabel, unitCount, unitNoun } from "@/utils/format";
 
@@ -35,8 +35,8 @@ const PANEL_LABEL = { SLOT: "Book a time", NIGHTLY: "Book your stay", DAILY: "Bo
 
 /**
  * The customer booking page: the service on the left, a picker for its
- * booking mode on the right, then details and Paystack. Owns the selection;
- * the pickers own their own day, dates or days.
+ * booking mode on the right, then details and secure checkout. Owns the
+ * selection; the pickers own their own day, dates or days.
  */
 export function BookingPageClient({ slug, today, initialService: service }: BookingPageClientProps) {
   const queryClient = useQueryClient();
@@ -46,7 +46,7 @@ export function BookingPageClient({ slug, today, initialService: service }: Book
   const mode = service.bookingMode;
 
   const price = formatMoney(service.price, service.currency);
-  const payText = `Pay ${formatMoney(selection ? selection.total : service.price, service.currency)} with Paystack`;
+  const payText = `Pay ${formatMoney(selection ? selection.total : service.price, service.currency)}`;
   const buttonText = !selection
     ? "Continue"
     : mode === "SLOT"
@@ -54,7 +54,7 @@ export function BookingPageClient({ slug, today, initialService: service }: Book
       : `Book ${unitCount(mode, selection.units)}`;
 
   function submit(values: BookingDetailsFormSchema) {
-    if (!selection) return;
+    if (!selection || !service.isPaymentReady) return;
     booking.mutate(
       {
         serviceSlug: slug,
@@ -144,22 +144,30 @@ export function BookingPageClient({ slug, today, initialService: service }: Book
 
             {/* Phone: pinned to the bottom edge. Desktop: the card's foot. */}
             <div className="border-line bg-canvas/92 fixed inset-x-0 bottom-0 z-10 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:static lg:mt-6 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-              <p className="text-muted mb-2 text-center text-[13px] lg:hidden" aria-live="polite">
-                {selection
-                  ? `${selection.short} · ${formatMoney(selection.total, service.currency)}`
-                  : PROMPT[mode]}
-              </p>
-              <Button
-                size="lg"
-                className="w-full"
-                disabled={!selection}
-                onClick={() => {
-                  booking.reset();
-                  setDetailsOpen(true);
-                }}
-              >
-                {buttonText}
-              </Button>
+              {!service.isPaymentReady ? (
+                <Notice className="text-center">
+                  Not available to book online yet. Message {service.businessName} to book.
+                </Notice>
+              ) : (
+                <>
+                  <p className="text-muted mb-2 text-center text-[13px] lg:hidden" aria-live="polite">
+                    {selection
+                      ? `${selection.short} · ${formatMoney(selection.total, service.currency)}`
+                      : PROMPT[mode]}
+                  </p>
+                  <Button
+                    size="lg"
+                    className="w-full"
+                    disabled={!selection}
+                    onClick={() => {
+                      booking.reset();
+                      setDetailsOpen(true);
+                    }}
+                  >
+                    {buttonText}
+                  </Button>
+                </>
+              )}
             </div>
           </section>
         </div>
@@ -172,7 +180,7 @@ export function BookingPageClient({ slug, today, initialService: service }: Book
         </footer>
       </div>
 
-      {selection ? (
+      {selection && service.isPaymentReady ? (
         <DetailsModal
           open={detailsOpen}
           onOpenChange={setDetailsOpen}

@@ -41,4 +41,14 @@ describe("Sara support content", () => {
     expect(SUPPORT_TIP).toContain("the email on your account");
     expect(SUPPORT_TIP).toContain("booking, order or invoice");
   });
+
+  it("explains connected account payouts without stale Paystack or Mono copy", () => {
+    const allCopy = [
+      ...SUPPORT_GROUPS.flatMap((g) => g.items.map((i) => `${i.q} ${i.a}`)),
+      ...LANDING_FAQ.map((i) => `${i.q} ${i.a}`),
+    ].join("\n");
+
+    expect(allCopy).not.toMatch(/paystack|mono/i);
+    expect(allCopy).toMatch(/credited to your.*connected.*account/i);
+  });
 });

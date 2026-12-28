@@ -1,7 +1,12 @@
 import { cache } from "react";
 
+import {
+  getBusinessPaymentReady,
+  getLatestCheckoutAttempt,
+} from "@/server/business";
 import { db } from "@/server/db";
 import type { PublicBooking } from "@/utils/booking-view";
+import { resolveBookingPaymentStatus } from "@/utils/payment-status";
 import { publicPath } from "@/utils/public-links";
 
 /**
@@ -14,6 +19,8 @@ export const getPublicBooking = cache(
     const booking = await db.booking.findUnique({
       where: { publicId },
       select: {
+        id: true,
+        businessId: true,
         publicId: true,
         status: true,
         startTime: true,
@@ -36,6 +43,19 @@ export const getPublicBooking = cache(
     });
     if (!booking) return null;
 
+    const [latestAttempt, canBookAgain] = await Promise.all([
+      getLatestCheckoutAttempt("booking", booking.id),
+      getBusinessPaymentReady(booking.businessId),
+    ]);
+    const holdActive = Boolean(
+      booking.holdExpiresAt && booking.holdExpiresAt > new Date(),
+    );
+    const paymentStatus = resolveBookingPaymentStatus({
+      bookingStatus: booking.status,
+      holdActive,
+      attempt: latestAttempt,
+    });
+
     const receipt = booking.payments[0]?.receipt;
     // Blank parts (" ") are dropped, as the reminder email does.
     const address = [booking.business.address, booking.business.city, booking.business.state]
@@ -57,6 +77,8 @@ export const getPublicBooking = cache(
       businessName: booking.business.name,
       businessAddress: address || null,
       receiptPath: receipt ? publicPath("receipt", receipt.publicId) : null,
+      paymentStatus,
+      canBookAgain,
     };
   },
 );

@@ -2,7 +2,12 @@ import { type Metadata } from "next";
 
 import { AppError } from "@/components/app-error";
 import { ProductsPageClient } from "@/components/products/products-page-client";
-import { getProducts, requireBusiness, toBusinessProfile } from "@/server";
+import {
+  getBusinessPaymentReady,
+  getProducts,
+  requireBusiness,
+  toBusinessProfile,
+} from "@/server";
 import { cardMetadata } from "@/utils/metadata";
 import { appBaseUrl } from "@/utils/url";
 
@@ -13,15 +18,19 @@ export const metadata: Metadata = cardMetadata("products", {
 
 export default async function ProductsPage() {
   const { business } = await requireBusiness("/products");
-  const profile = toBusinessProfile(business);
 
-  let products;
+  let products, isPaymentReady;
   try {
-    products = await getProducts(business.id);
+    [products, isPaymentReady] = await Promise.all([
+      getProducts(business.id),
+      getBusinessPaymentReady(business.id),
+    ]);
   } catch (error) {
     console.error("[products] failed to load:", error);
     return <AppError title="Your products didn't load." />;
   }
+
+  const profile = toBusinessProfile(business, isPaymentReady);
 
   return (
     <ProductsPageClient

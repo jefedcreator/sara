@@ -214,7 +214,7 @@ export type ReceiptSaleInput = {
 
 export type ReceiptCreateInput = DocumentMoney & {
   amountPaid: number;
-  paymentMethod?: "CASH" | "BANK_TRANSFER" | "PAYSTACK";
+  paymentMethod?: "CASH" | "BANK_TRANSFER";
   customerId?: string;
   sale?: ReceiptSaleInput;
 };

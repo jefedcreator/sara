@@ -22,7 +22,7 @@ export function ReceiptRow({ receipt, link, onEdit }: ReceiptRowProps) {
   const method = receipt.paymentMethod ? PAYMENT_METHOD[receipt.paymentMethod] : null;
   const lines = receipt.lines.map((line) => line.name).join(", ");
   const isEditable =
-    !receipt.payment?.invoice &&
+    !receipt.payment &&
     (receipt.paymentMethod === "CASH" || receipt.paymentMethod === "BANK_TRANSFER");
 
   return (

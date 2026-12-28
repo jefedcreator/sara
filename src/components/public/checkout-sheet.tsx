@@ -41,7 +41,7 @@ interface CheckoutSheetProps {
 }
 
 /**
- * The customer's details, then off to Paystack. Built like the booking
+ * The customer's details, then off to secure checkout. Built like the booking
  * details sheet: the line first, how it leaves the business, an address, the
  * customer, the money, and one payment action.
  */

@@ -94,7 +94,7 @@ export function productMetadata(
   const price = formatMoney(page.price, page.currency);
   const area = page.area ? ` in ${page.area}` : "";
   const next = page.canBuy
-    ? "Pick your option and pay with Paystack."
+    ? "Pick your option and pay online."
     : `Message ${page.businessName} to order.`;
 
   return pageMetadata({

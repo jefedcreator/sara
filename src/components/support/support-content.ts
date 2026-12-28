@@ -28,7 +28,7 @@ export const SUPPORT_GROUPS: SupportGroup[] = [
       },
       {
         q: "What do I need to set up my business?",
-        a: "Enter your business name, choose whether you sell services, products or both, and use Mono to link the bank account where your payments should settle.",
+        a: "Enter your business name, choose whether you sell services, products or both, and finish payment setup in Settings to verify your connected account and bank details for payouts.",
       },
     ],
     link: { href: "/signin", label: "Sign in to Sara" },
@@ -47,7 +47,7 @@ export const SUPPORT_GROUPS: SupportGroup[] = [
       },
       {
         q: "Why can't customers buy my product online?",
-        a: "Turn on pickup or delivery in Settings. Then check that the product is active and, if you track stock, that the option your customer wants is in stock.",
+        a: "Check that your payment setup is active and pickup or delivery is turned on in Settings. Then check that the product is active and, if you track stock, that the option your customer wants is in stock.",
       },
       {
         q: "How do I mark an order as ready?",
@@ -62,7 +62,7 @@ export const SUPPORT_GROUPS: SupportGroup[] = [
     items: [
       {
         q: "How do customers pay an invoice online?",
-        a: "Share the invoice with your customer. They can use the Pay button on the invoice page to pay the remaining balance through Paystack.",
+        a: "Share the invoice with your customer. Once your connected payment account is active, they can use the Pay button on the invoice page to pay the remaining balance online. Collected funds are credited to your connected account before paying out to your bank.",
       },
       {
         q: "How do I record a payment made outside Sara?",
@@ -70,7 +70,7 @@ export const SUPPORT_GROUPS: SupportGroup[] = [
       },
       {
         q: "Where can I find a customer's receipt?",
-        a: "Open Receipts in your dashboard. Sara creates a receipt when an online invoice payment arrives. You can also create a receipt yourself for a sale.",
+        a: "Open Receipts in your dashboard. Sara creates a receipt automatically when an online payment arrives. You can also create a manual receipt for cash or bank transfer sales.",
       },
     ],
   },

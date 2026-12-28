@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { formatMoney } from "@/utils/format";
 import { formatDate } from "@/utils/labels";
 import { linkNotFoundMetadata, pageMetadata } from "@/utils/metadata";
+import type { PaymentStatus } from "@/utils/payment-status";
 
 /*
  * A customer's invoice or receipt as their share link shows it (read by
@@ -39,10 +40,12 @@ export type SharedDocument = {
   pdfUrl: string | null;
   /**
    * What the customer can pay online right now: the invoice's remaining
-   * balance. Null on receipts and on invoices that are draft, paid, void or
-   * whose business can't take card payments.
+   * balance. Null on receipts and on invoices that are draft, paid, void,
+   * currently checking/under review, or whose business can't take online payments.
    */
   payable: { amount: number; currency: string } | null;
+  /** Derived from persisted invoice + latest checkout attempt state. */
+  paymentStatus?: PaymentStatus | null;
 };
 
 /** "Invoice INV-1012" / "Receipt RCP-1007". */

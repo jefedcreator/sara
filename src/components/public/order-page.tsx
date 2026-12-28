@@ -1,12 +1,15 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AwaitConfirmation } from "@/components/book/await-confirmation";
 import { PublicPage } from "@/components/public/public-page";
-import { Button, StatusPill } from "@/primitives";
+import { Button, Notice, StatusPill } from "@/primitives";
 import { cn } from "@/utils/cn";
 import { formatMoney } from "@/utils/format";
 import { formatDate } from "@/utils/labels";
 import { orderHeadline, type PublicOrder } from "@/utils/order-page";
+import { paymentStatusText } from "@/utils/payment-status";
+import { publicPath } from "@/utils/public-links";
 
 function MoneyRow({
   label,
@@ -33,11 +36,13 @@ function MoneyRow({
 /**
  * The page behind a customer's order link: the order's state, what was
  * bought, and where it is going, laid out like an invoice or receipt. While
- * Paystack confirms the payment, the order itself waits for the webhook.
+ * payment is being confirmed, the order waits for the persisted webhook update.
  */
 export function OrderPage({ order }: { order: PublicOrder }) {
   const money = (amount: number) => formatMoney(amount, order.currency);
   const awaiting = order.status === "AWAITING_PAYMENT";
+  const paymentStatus = order.paymentStatus ?? (awaiting ? "checking" : null);
+  const statusPath = publicPath("order", order.publicId);
   const paid = order.paidAt ? `Paid ${formatDate(order.paidAt)}` : null;
   const place =
     order.fulfilment === "PICKUP"
@@ -65,12 +70,33 @@ export function OrderPage({ order }: { order: PublicOrder }) {
         </p>
       </section>
 
-      {awaiting ? (
+      {paymentStatus === "review" ? (
         <div className="animate-rise-2 mt-8">
-          <AwaitConfirmation />
+          <Notice>
+            {paymentStatusText("review")}{" "}
+            <Link
+              href="/support"
+              className="text-accent-ink font-semibold underline decoration-current underline-offset-4"
+            >
+              Contact support
+            </Link>
+          </Notice>
+        </div>
+      ) : paymentStatus === "retry" ? (
+        <div className="animate-rise-2 mt-8">
+          <Notice tone="danger">{paymentStatusText("retry")}</Notice>
+        </div>
+      ) : awaiting ? (
+        <div className="animate-rise-2 mt-8">
+          <AwaitConfirmation statusPath={statusPath} />
         </div>
       ) : (
         <>
+          {paymentStatus === "paid" ? (
+            <p className="text-accent-ink animate-rise-2 mt-6 text-[15px] font-semibold">
+              {paymentStatusText("paid")}
+            </p>
+          ) : null}
           {/* The order itself: the same white sheet invoices and receipts wear. */}
           <section
             aria-label="Order details"

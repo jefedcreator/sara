@@ -155,6 +155,8 @@ export interface PublicServiceDto {
   checkOutTime: string | null;
   minUnits: number;
   maxUnits: number;
+  /** Whether the business can currently collect online payments. */
+  isPaymentReady: boolean;
   /** SLOT: the day's slots. DAILY: pickup times. NIGHTLY: empty. */
   slots: TimeSlot[];
   /** NIGHTLY: the requested window's nights. Otherwise empty. */
@@ -205,8 +207,8 @@ export type Sells = "SERVICES" | "PRODUCTS" | "BOTH";
 
 /**
  * The owner's business with everything secret stripped: bank numbers,
- * Paystack codes and Google tokens never reach the client. Flags say whether
- * each piece of setup is done.
+ * provider account codes and Google tokens never reach the client. Flags say
+ * whether each piece of setup is done.
  */
 export interface BusinessProfileDto {
   id: string;
@@ -223,7 +225,6 @@ export interface BusinessProfileDto {
   offersDelivery: boolean;
   deliveryFee: number | null;
   offersPickup: boolean;
-  settlementAccountName: string | null;
   isPaymentReady: boolean;
   calendarConnectedAt: string | null;
 }

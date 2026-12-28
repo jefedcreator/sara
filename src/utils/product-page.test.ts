@@ -79,7 +79,7 @@ describe("productMetadata", () => {
     const metadata = productMetadata(WIG, "/products/frontal-wig");
     expect(metadata.title).toBe("Frontal wig · Tobi Hair");
     expect(metadata.description).toBe(
-      "NGN 45,000 from Tobi Hair in Lekki, Lagos. Pick your option and pay with Paystack.",
+      "NGN 45,000 from Tobi Hair in Lekki, Lagos. Pick your option and pay online.",
     );
     expect(metadata.alternates?.canonical).toBe(
       "https://app.sara.ng/products/frontal-wig",

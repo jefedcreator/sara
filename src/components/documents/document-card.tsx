@@ -34,7 +34,7 @@ export function DocumentCard({
   pdfUrl: string | null;
   /** The customer's name. */
   title: string;
-  /** The card's state ("Unpaid", "Paystack"), or null. */
+  /** The card's state ("Unpaid", "Bachs", "Cash"), or null. */
   status: { label: string; tone: "accent" | "muted" | "danger" } | null;
   /** "INV-1012 · Due 12 Oct 2026": one dot, number first. */
   meta: string;
