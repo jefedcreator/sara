@@ -2,8 +2,7 @@ import { type Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { OnboardingClient } from "@/components/onboarding/onboarding-client";
-import { env } from "@/env";
-import { requireUser } from "@/server";
+import { getPlatformFeeBps, requireUser } from "@/server";
 import { cardMetadata } from "@/utils/metadata";
 import { safeNextPath } from "@/utils/redirect";
 
@@ -27,7 +26,8 @@ export default async function OnboardingPage({
     <OnboardingClient
       next={next}
       defaultEmail={user.email ?? ""}
-      monoPublicKey={env.NEXT_PUBLIC_MONO_PUBLIC_KEY ?? ""}
+      defaultOwnerName={user.name ?? ""}
+      platformFeeBps={getPlatformFeeBps()}
     />
   );
 }

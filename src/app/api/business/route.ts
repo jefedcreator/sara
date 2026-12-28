@@ -3,9 +3,12 @@ import {
   bodyValidatorMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
+import {
+  ownerBusinessSelect,
+  toOwnerBusiness,
+  type OwnerBusiness,
+} from "@/backend/selects";
 import { atlasService } from "@/backend/services/atlas";
-import { monoService } from "@/backend/services/mono";
-import { paystackService } from "@/backend/services/paystack";
 import {
   businessValidatorSchema,
   updateBusinessValidatorSchema,
@@ -13,15 +16,16 @@ import {
   type UpdateBusinessValidatorSchema,
 } from "@/backend/validators/business.validator";
 import { db } from "@/server/db";
+import type { ApiResponse } from "@/types";
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   InternalServerErrorException,
   NotFoundException,
 } from "@/utils/exceptions";
 import { NextResponse } from "next/server";
 import slugify from "slugify";
-import type { ApiResponse } from "@/types";
 
 export const runtime = "nodejs";
 
@@ -39,17 +43,18 @@ export const GET = withMiddleware<null, null, null>(
         throw new NotFoundException("Business not found for this user");
       }
 
-      const response: ApiResponse = {
+      const response: ApiResponse<OwnerBusiness> = {
         status: 200,
         message: "Business retrieved successfully",
-        data: business,
+        data: toOwnerBusiness(business),
       };
 
       return NextResponse.json(response);
-    } catch (error: any) {
-      if (error.statusCode) throw error;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : "Unknown error";
       throw new InternalServerErrorException(
-        `An error occurred while fetching business: ${error.message}`,
+        `An error occurred while fetching business: ${message}`,
       );
     }
   },
@@ -59,14 +64,6 @@ export const GET = withMiddleware<null, null, null>(
 /**
  * @body BusinessValidatorSchema
  * @description Creates a new business for the authenticated user.
- *
- *              SANDBOX BEHAVIOUR:
- *              `monoCode` is copied manually from the Mono Connect widget UI
- *              after a test connection. No state token or redirect is involved.
- *              `monoCode` is optional — omitting it creates the business without
- *              bank linking so you can test the rest of the onboarding flow
- *              independently.
- *
  * @contentType multipart/form-data
  * @auth bearer
  */
@@ -80,8 +77,7 @@ export const POST = withMiddleware<BusinessValidatorSchema, null, null>(
         throw new ConflictException("You already have a business registered");
       }
 
-      const { monoCode, ...businessData } = payload;
-      console.log("monoCode", monoCode);
+      const businessData = { ...payload };
 
       // --- Slug ---
       const slug =
@@ -116,94 +112,36 @@ export const POST = withMiddleware<BusinessValidatorSchema, null, null>(
             businessData.latitude = results[0]!.lat;
             businessData.longitude = results[0]!.lon;
           }
-        } catch (geoError: any) {
+        } catch (geoError) {
           // Geocoding failure is non-fatal — business is still created without coordinates
-          console.warn("Atlas geocoding failed:", geoError.message);
+          const message =
+            geoError instanceof Error ? geoError.message : "Unknown error";
+          console.warn("Atlas geocoding failed:", message);
         }
       }
-
-      // --- Mono → Paystack bank linking (optional in sandbox) ---
-      type SettlementData = {
-        settlementBank?: string;
-        settlementAccount?: string;
-        settlementAccountName?: string;
-        paystackSubaccountCode?: string;
-        monoAccountId?: string;
-      };
-
-      let settlementData: SettlementData = {};
-      let bankLinkStatus: "LINKED" | "FAILED" | "PENDING" = "PENDING";
-
-      // if (monoCode) {
-      //   try {
-      // 1. Exchange the sandbox code (copied from widget) for a Mono account ID
-      const { id: monoAccountId } = await monoService.exchangeToken(monoCode);
-      console.log("monoAccountId", monoAccountId);
-
-      // 2. Fetch test bank account details from Mono
-      const accountDetails = await monoService.getAccountDetails(monoAccountId);
-      console.log("accountDetails", accountDetails);
-
-      // 3. Create a Paystack subaccount with the test bank details
-      const subaccount = await paystackService.createSubaccount({
-        businessName: businessData.name,
-        settlementBank: accountDetails.institution.bank_code,
-        accountNumber: accountDetails.account_number,
-        primaryContactEmail: businessData.email,
-        primaryContactName: user.name ?? undefined,
-        primaryContactPhone: businessData.phone,
-      });
-
-      settlementData = {
-        monoAccountId,
-        settlementBank: accountDetails.institution.bank_code,
-        settlementAccount: accountDetails.account_number,
-        settlementAccountName: accountDetails.name,
-        paystackSubaccountCode: subaccount.subaccount_code,
-      };
-
-      bankLinkStatus = "LINKED";
-      //   } catch (linkError: any) {
-      //     // Linking failed — business is still created so the rest of onboarding
-      //     // can be tested. The FAILED status lets the client nudge the user to retry.
-      //     bankLinkStatus = "FAILED";
-      //     console.error("Bank linking failed:", linkError.message);
-      //   }
-      // }
 
       // --- Persist ---
       const business = await db.business.create({
         data: {
           ...businessData,
-          ...settlementData,
           slug,
           ownerId: user.id,
-          // bankLinkStatus,
-          // LINKED  → bank fully connected, ready to receive payments
-          // FAILED  → monoCode was provided but linking errored, retry available
-          // PENDING → no monoCode provided, user skipped bank linking for now
         },
+        select: ownerBusinessSelect,
       });
 
-      const messages = {
-        LINKED: "Business created successfully with bank account linked",
-        FAILED:
-          "Business created, but bank linking failed. You can retry from your settings.",
-        PENDING:
-          "Business created successfully. Connect your bank account from settings to receive payments.",
-      };
-
-      const response: ApiResponse = {
+      const response: ApiResponse<OwnerBusiness> = {
         status: 201,
-        message: messages[bankLinkStatus],
-        data: business,
+        message: "Business created successfully",
+        data: toOwnerBusiness(business),
       };
 
       return NextResponse.json(response, { status: 201 });
-    } catch (error: any) {
-      if (error.statusCode) throw error;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : "Unknown error";
       throw new InternalServerErrorException(
-        `An error occurred while creating business: ${error.message}`,
+        `An error occurred while creating business: ${message}`,
       );
     }
   },
@@ -277,19 +215,21 @@ export const PUT = withMiddleware<UpdateBusinessValidatorSchema, null, null>(
           ...payload,
           slug,
         },
+        select: ownerBusinessSelect,
       });
 
-      const response: ApiResponse = {
+      const response: ApiResponse<OwnerBusiness> = {
         status: 200,
         message: "Business updated successfully",
-        data: business,
+        data: toOwnerBusiness(business),
       };
 
       return NextResponse.json(response);
-    } catch (error: any) {
-      if (error.statusCode) throw error;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : "Unknown error";
       throw new InternalServerErrorException(
-        `An error occurred while updating business: ${error.message}`,
+        `An error occurred while updating business: ${message}`,
       );
     }
   },
@@ -297,33 +237,73 @@ export const PUT = withMiddleware<UpdateBusinessValidatorSchema, null, null>(
 );
 
 /**
- * @description Deletes the business for the authenticated user.
+ * @description Deletes an unused business for the authenticated user.
+ *              Refuses deletion when active payment accounts, outstanding
+ *              payments, or retained financial/customer history exist.
  * @auth bearer
  */
 export const DELETE = withMiddleware<null, null, null>(
   async (request) => {
     try {
       const user = request.user!;
+      const business = user.business;
 
-      if (!user.business) {
+      if (!business || business.ownerId !== user.id) {
         throw new NotFoundException("No business found to delete");
+      }
+
+      const [
+        merchantAccountCount,
+        checkoutAttemptCount,
+        paymentCount,
+        invoiceCount,
+        receiptCount,
+        bookingCount,
+        orderCount,
+      ] = await Promise.all([
+        db.merchantAccount.count({ where: { businessId: business.id } }),
+        db.checkoutAttempt.count({
+          where: { merchant: { businessId: business.id } },
+        }),
+        db.payment.count({ where: { businessId: business.id } }),
+        db.invoice.count({ where: { businessId: business.id } }),
+        db.receipt.count({ where: { businessId: business.id } }),
+        db.booking.count({ where: { businessId: business.id } }),
+        db.order.count({ where: { businessId: business.id } }),
+      ]);
+
+      const hasProtectedRecords =
+        Boolean(business.paystackSubaccountCode) ||
+        merchantAccountCount > 0 ||
+        checkoutAttemptCount > 0 ||
+        paymentCount > 0 ||
+        invoiceCount > 0 ||
+        receiptCount > 0 ||
+        bookingCount > 0 ||
+        orderCount > 0;
+
+      if (hasProtectedRecords) {
+        throw new ConflictException(
+          "This business cannot be deleted because it has an active payment account, outstanding payments, or retained transaction history. Contact support at /support for help closing your account.",
+        );
       }
 
       await db.business.delete({
         where: { ownerId: user.id },
       });
 
-      const response: ApiResponse = {
+      const response: ApiResponse<null> = {
         status: 200,
         message: "Business deleted successfully",
         data: null,
       };
 
       return NextResponse.json(response);
-    } catch (error: any) {
-      if (error.statusCode) throw error;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      const message = error instanceof Error ? error.message : "Unknown error";
       throw new InternalServerErrorException(
-        `An error occurred while deleting business: ${error.message}`,
+        `An error occurred while deleting business: ${message}`,
       );
     }
   },

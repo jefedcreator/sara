@@ -11,6 +11,8 @@ import type {
   DraftDto,
   InvoiceDto,
   OrderDto,
+  OwnerBusiness,
+  OwnerPaymentStatus,
   Page,
   ProductDto,
   ProductOptionDto,
@@ -27,6 +29,7 @@ import type {
   Sells,
   ServiceDto,
 } from "@/types";
+import type { SetupInput } from "@/backend/validators/payment-setup.validator";
 
 import http from "./axios";
 
@@ -103,7 +106,6 @@ export type BusinessUpdateInput = {
 
 export type BusinessCreateInput = BusinessUpdateInput & {
   name: string;
-  monoCode: string;
   currency?: string;
   country?: string;
 };
@@ -387,9 +389,26 @@ export const api = {
 
   business: {
     create: (values: BusinessCreateInput) =>
-      data<unknown>(http.post("/business", toFormData(values))),
+      data<OwnerBusiness>(http.post("/business", toFormData(values))),
     update: (values: BusinessUpdateInput) =>
-      data<unknown>(http.put("/business", values)),
+      data<OwnerBusiness>(http.put("/business", values)),
+    paymentStatus: () => data<OwnerPaymentStatus>(http.get("/business/payments")),
+    startPayments: (values: Omit<SetupInput, "action">) =>
+      data<{ url: string }>(
+        http.post("/business/payments", { action: "start", ...values }),
+      ),
+    resumePayments: () =>
+      data<{ url: string }>(
+        http.post("/business/payments", { action: "resume" }),
+      ),
+    refreshPayments: () =>
+      data<OwnerPaymentStatus>(
+        http.post("/business/payments", { action: "refresh" }),
+      ),
+    paymentsDashboard: () =>
+      data<{ url: string }>(
+        http.post("/business/payments", { action: "dashboard" }),
+      ),
     hours: () => data<BusinessHoursDto[]>(http.get("/business/hours")),
     saveHours: (days: BusinessHoursInput[]) =>
       data<BusinessHoursDto[]>(http.put("/business/hours", { days })),

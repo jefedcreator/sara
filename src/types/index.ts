@@ -358,6 +358,9 @@ export type CustomerDetail = CustomerListItem & {
 
 // --- Assistant wire types ---
 
+export type { OwnerBusiness } from "@/backend/selects";
+export type { OwnerPaymentStatus } from "@/backend/services/payments/readiness";
+
 export type {
   ActionResult,
   ApprovalReply,

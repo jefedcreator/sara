@@ -1,5 +1,10 @@
 import type { Business } from "@prisma/client";
 import { cache } from "react";
+import { readBachsConfig } from "@/backend/services/bachs/config";
+import {
+  toOwnerPaymentStatus,
+  type OwnerPaymentStatus,
+} from "@/backend/services/payments/readiness";
 import type { BusinessProfileDto } from "@/types";
 
 import { db } from "@/server/db";
@@ -8,7 +13,10 @@ import { db } from "@/server/db";
  * The business as the client may see it. Bank details, the Paystack code and
  * Google tokens stay on the server; the client gets yes/no flags instead.
  */
-export function toBusinessProfile(business: Business): BusinessProfileDto {
+export function toBusinessProfile(
+  business: Business,
+  paymentReady?: boolean,
+): BusinessProfileDto {
   return {
     id: business.id,
     name: business.name,
@@ -26,12 +34,43 @@ export function toBusinessProfile(business: Business): BusinessProfileDto {
       business.deliveryFee === null ? null : Number(business.deliveryFee),
     offersPickup: business.offersPickup,
     settlementAccountName: business.settlementAccountName,
-    isPaymentReady: Boolean(business.paystackSubaccountCode),
+    isPaymentReady:
+      paymentReady !== undefined
+        ? paymentReady
+        : Boolean(business.paystackSubaccountCode),
     calendarConnectedAt:
       business.googleCalendarRefreshToken && business.googleCalendarConnectedAt
         ? business.googleCalendarConnectedAt.toISOString()
         : null,
   };
+}
+
+export const getOwnerPaymentStatus = cache(
+  async (
+    businessId: string,
+  ): Promise<{ status: OwnerPaymentStatus; platformFeeBps: number | undefined }> => {
+    const config = readBachsConfig();
+    const merchant = await db.merchantAccount.findUnique({
+      where: {
+        businessId_environment: {
+          businessId,
+          environment: config.environment,
+        },
+      },
+    });
+    return {
+      status: toOwnerPaymentStatus(merchant, config.mode),
+      platformFeeBps: config.bps,
+    };
+  },
+);
+
+export function getPlatformFeeBps(): number | undefined {
+  try {
+    return readBachsConfig().bps;
+  } catch {
+    return undefined;
+  }
 }
 
 export const getServices = cache(async (businessId: string) => {

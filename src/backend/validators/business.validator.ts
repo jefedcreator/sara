@@ -34,14 +34,13 @@ const businessFields = {
   state: z.string().optional(),
   country: z.string().optional(),
   logoUrl: z.string().url("Invalid logo URL").optional(),
-  currency: z.string().length(3).default("USD").optional(),
+  currency: z.string().length(3).default("NGN"),
   latitude: z.coerce.number().min(-90).max(90).optional(),
   longitude: z.coerce.number().min(-180).max(180).optional(),
   sells: z.enum(["SERVICES", "PRODUCTS", "BOTH"]).optional(),
   offersDelivery: booleanField.optional(),
   deliveryFee: deliveryFeeField.optional(),
   offersPickup: booleanField.optional(),
-  monoCode: z.string().min(1, "Mono authorization code is required"),
 };
 
 const businessObjectSchema = z.object(businessFields);
@@ -73,8 +72,8 @@ export const updateBusinessValidatorSchema = z
   .strict()
   .superRefine(requireDeliveryFee);
 
-export type BusinessValidatorSchema = z.infer<typeof businessValidatorSchema>;
-export type UpdateBusinessValidatorSchema = z.infer<
+export type BusinessValidatorSchema = z.output<typeof businessValidatorSchema>;
+export type UpdateBusinessValidatorSchema = z.output<
   typeof updateBusinessValidatorSchema
 >;
 
@@ -82,8 +81,9 @@ const optionalText = (max: number, message: string) =>
   z.string().trim().max(max, message);
 
 /**
- * The owner's first-run business form (the Mono code is added once the bank
- * is linked). Empty optional inputs arrive as "" and are dropped on send.
+ * The owner's first-run business form. Payment verification happens after
+ * signup through Bachs Connect. Empty optional inputs arrive as "" and are
+ * dropped on send.
  */
 export const businessSetupFormSchema = z
   .object({

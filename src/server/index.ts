@@ -16,6 +16,8 @@ export { getSharedInvoice, getSharedReceipt } from "./documents";
 export {
   getBusinessHours,
   getClosures,
+  getOwnerPaymentStatus,
+  getPlatformFeeBps,
   getProducts,
   getServices,
   toBusinessProfile,
