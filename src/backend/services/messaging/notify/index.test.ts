@@ -104,4 +104,36 @@ describe("ownerNotifier.notify", () => {
     await ownerNotifier.notify("biz_1", "hi");
     expect(sendTemplate).not.toHaveBeenCalled();
   });
+
+  it("notifyStrict reports uncertain outcome on transport error or partial delivery", async () => {
+    mockedDb.chatIdentity.findMany.mockResolvedValue([
+      { channel: "WHATSAPP", externalId: "a" },
+      { channel: "INSTAGRAM", externalId: "b" },
+    ]);
+    send
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false, code: 500 });
+
+    const partial = await ownerNotifier.notifyStrict("biz_1", "hi");
+    expect(partial).toEqual({
+      attempted: 2,
+      delivered: 1,
+      failed: 1,
+      uncertain: true,
+    });
+
+    mockedDb.chatIdentity.findMany.mockResolvedValue([
+      { channel: "WHATSAPP", externalId: "a" },
+    ]);
+    send.mockRejectedValueOnce(new Error("timeout"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const thrown = await ownerNotifier.notifyStrict("biz_1", "hi");
+    warnSpy.mockRestore();
+    expect(thrown).toEqual({
+      attempted: 1,
+      delivered: 0,
+      failed: 1,
+      uncertain: true,
+    });
+  });
 });

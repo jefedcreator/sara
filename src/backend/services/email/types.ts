@@ -10,6 +10,8 @@ export interface EmailMessage {
   body: ReactElement;
   /** Where a reply goes: the business, on emails sent for one. */
   replyTo?: string;
+  /** Stable idempotency key forwarded to providers that support deduplication. */
+  idempotencyKey?: string;
 }
 
 export interface EmailSender {
