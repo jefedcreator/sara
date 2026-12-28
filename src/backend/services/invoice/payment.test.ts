@@ -26,7 +26,7 @@ vi.mock("@/backend/services/bachs/checkout", () => ({
 }));
 
 vi.mock("@/backend/services/receipt", () => ({
-  receiptService: { create: vi.fn() },
+  receiptService: { create: vi.fn(), createInTransaction: vi.fn() },
 }));
 
 vi.mock("@/backend/services/order", () => ({
@@ -50,7 +50,12 @@ import { receiptService } from "@/backend/services/receipt";
 import { db } from "@/server/db";
 import { ConflictException } from "@/utils/exceptions";
 
-import { invoicePayments } from "./payment";
+import {
+  PAYMENT_EFFECT_KIND,
+  PAYMENT_EFFECT_ROLE,
+  paymentEffectKey,
+} from "@/backend/services/payments/collect";
+import { applyInvoice, invoicePayments } from "./payment";
 
 const mockedDb = db as any;
 const mockedOpenCheckout = vi.mocked(openCheckout);
@@ -433,5 +438,195 @@ describe("invoicePayments.process", () => {
 
     expect(result).toEqual({ invoice: { publicId: "inv_pub" } });
     expect(mockedDb.payment.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores bachs: references on the legacy Paystack path", async () => {
+    const result = await invoicePayments.process(
+      paymentFor({ reference: "bachs:sandbox:chg_inv_1" }),
+    );
+
+    expect(result).toBeNull();
+    expect(mockedDb.payment.findUnique).not.toHaveBeenCalled();
+    expect(mockedDb.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("applyInvoice", () => {
+  const INV_ATTEMPT: CheckoutAttempt = {
+    id: "att_inv_1",
+    merchantId: "merch_1",
+    accountId: "acct_bachs_1",
+    environment: "sandbox",
+    kind: "invoice",
+    targetId: "inv_1",
+    publicId: "inv_pub",
+    requestKey: "req_inv_1",
+    digest: "digest_inv_1",
+    gross: new Prisma.Decimal("30000.00"),
+    fee: new Prisma.Decimal("450.00"),
+    currency: "NGN",
+    state: "OPEN",
+    checkoutId: "chk_inv_1",
+    holdUntil: null,
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+    openKey: "merch_1:invoice:inv_1",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  };
+
+  let tx: any;
+
+  beforeEach(() => {
+    mockedReceipt.createInTransaction.mockResolvedValue({
+      id: "rcp_inv_1",
+      publicId: "rcp_inv_pub",
+    });
+    tx = {
+      merchantAccount: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "merch_1",
+          businessId: "biz_1",
+        }),
+      },
+      invoice: {
+        findUnique: vi.fn().mockResolvedValue(INVOICE),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      payment: {
+        create: vi.fn().mockImplementation(async ({ data }: any) => ({
+          id: "pay_inv_1",
+          ...data,
+        })),
+      },
+      paymentEffect: {
+        createMany: vi.fn().mockResolvedValue({ count: 3 }),
+      },
+    };
+  });
+
+  it("increments amountPaid, marks PAID with paidAt, runs createFromInvoice once, creates receipt in tx, and queues effects", async () => {
+    const result = await applyInvoice(tx, INV_ATTEMPT, "bachs:sandbox:chg_inv_1");
+
+    expect(result).toBe("PAID");
+    expect(tx.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        businessId: "biz_1",
+        invoiceId: "inv_1",
+        customerId: "cus_1",
+        amount: new Prisma.Decimal("30000.00"),
+        method: "BACHS",
+        reference: "bachs:sandbox:chg_inv_1",
+      }),
+    });
+    expect(tx.invoice.update).toHaveBeenCalledWith({
+      where: { id: "inv_1" },
+      data: {
+        amountPaid: new Prisma.Decimal("50000.00"),
+        status: "PAID",
+        paidAt: expect.any(Date),
+      },
+    });
+    expect(mockedOrders.createFromInvoice).toHaveBeenCalledTimes(1);
+    expect(mockedOrders.createFromInvoice).toHaveBeenCalledWith(tx, "inv_1");
+    expect(mockedReceipt.createInTransaction).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        businessId: "biz_1",
+        paymentId: "pay_inv_1",
+        paymentMethod: "BACHS",
+        total: 30000,
+        amountPaid: 30000,
+      }),
+    );
+    expect(
+      mockedReceipt.createInTransaction.mock.calls[0][1],
+    ).not.toHaveProperty("lines");
+
+    const queued = tx.paymentEffect.createMany.mock.calls[0][0].data;
+    expect(queued).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_inv_1",
+            PAYMENT_EFFECT_KIND.FINALIZE_RECEIPT,
+            PAYMENT_EFFECT_ROLE.SYSTEM,
+          ),
+          resourceId: "rcp_inv_1",
+        }),
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_inv_1",
+            PAYMENT_EFFECT_KIND.INVOICE_PAID_ALERT,
+            PAYMENT_EFFECT_ROLE.OWNER,
+          ),
+          resourceId: "pay_inv_1",
+        }),
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_inv_1",
+            PAYMENT_EFFECT_KIND.INVOICE_PAID_EMAIL,
+            PAYMENT_EFFECT_ROLE.CUSTOMER,
+          ),
+          resourceId: "pay_inv_1",
+        }),
+      ]),
+    );
+  });
+
+  it("preserves payment evidence and flags REVIEW on VOID invoice without changing invoice or stock", async () => {
+    tx.invoice.findUnique.mockResolvedValue({ ...INVOICE, status: "VOID" });
+
+    const result = await applyInvoice(tx, INV_ATTEMPT, "bachs:sandbox:chg_void");
+
+    expect(result).toBe("REVIEW");
+    expect(tx.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        invoiceId: "inv_1",
+        method: "BACHS",
+        reference: "bachs:sandbox:chg_void",
+      }),
+    });
+    expect(tx.invoice.update).not.toHaveBeenCalled();
+    expect(mockedOrders.createFromInvoice).not.toHaveBeenCalled();
+    expect(mockedReceipt.createInTransaction).not.toHaveBeenCalled();
+    expect(tx.paymentEffect.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_inv_1",
+            PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+            PAYMENT_EFFECT_ROLE.OPS,
+          ),
+          resourceId: "pay_inv_1",
+        }),
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it("preserves payment evidence and flags REVIEW when a competing manual payment changed the remaining balance", async () => {
+    tx.invoice.findUnique.mockResolvedValue({
+      ...INVOICE,
+      amountPaid: new Prisma.Decimal("35000.00"),
+    });
+
+    const result = await applyInvoice(tx, INV_ATTEMPT, "bachs:sandbox:chg_manual");
+
+    expect(result).toBe("REVIEW");
+    expect(tx.payment.create).toHaveBeenCalledTimes(1);
+    expect(tx.invoice.update).not.toHaveBeenCalled();
+    expect(mockedOrders.createFromInvoice).not.toHaveBeenCalled();
+    expect(mockedReceipt.createInTransaction).not.toHaveBeenCalled();
+  });
+
+  it("propagates errors if receipt creation fails so the transaction rolls back", async () => {
+    mockedReceipt.createInTransaction.mockRejectedValueOnce(
+      new Error("receipt boom"),
+    );
+
+    await expect(
+      applyInvoice(tx, INV_ATTEMPT, "bachs:sandbox:chg_inv_err"),
+    ).rejects.toThrow("receipt boom");
+    expect(tx.paymentEffect.createMany).not.toHaveBeenCalled();
   });
 });

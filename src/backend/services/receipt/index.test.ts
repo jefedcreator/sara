@@ -309,4 +309,35 @@ describe("receiptService.createInTransaction", () => {
     expect(createFromReceipt).not.toHaveBeenCalled();
     expect(mockedDb.$transaction).not.toHaveBeenCalled();
   });
+
+  it("creates a BACHS payment receipt in tx without issuing a second standalone sale or finalizing inline", async () => {
+    txMock.payment.findFirst.mockResolvedValue({
+      id: "pay_bachs_1",
+      receipt: null,
+      invoice: null,
+    });
+    txMock.productOption = {
+      findMany: vi.fn().mockResolvedValue([
+        { id: "opt_1", name: '20"', product: { name: "Frontal wig" } },
+      ]),
+    };
+
+    await receiptService.createInTransaction(txMock, {
+      ...INPUT,
+      paymentId: "pay_bachs_1",
+      paymentMethod: "BACHS",
+    });
+
+    expect(txMock.receipt.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          paymentId: "pay_bachs_1",
+          paymentMethod: "BACHS",
+        }),
+      }),
+    );
+    expect(createFromReceipt).not.toHaveBeenCalled();
+    expect(generateReceiptPdf).not.toHaveBeenCalled();
+    expect(cloudinaryService.uploadImage).not.toHaveBeenCalled();
+  });
 });

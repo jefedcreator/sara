@@ -10,6 +10,11 @@ import {
   computeAttemptDigest,
   reserveAttempt,
 } from "@/backend/services/payments/attempts";
+import {
+  PAYMENT_EFFECT_KIND,
+  PAYMENT_EFFECT_ROLE,
+  queuePaymentEffects,
+} from "@/backend/services/payments/collect";
 import { canCollect } from "@/backend/services/payments/readiness";
 import type { SuccessfulPaymentData } from "@/backend/services/paystack";
 import { receiptService } from "@/backend/services/receipt";
@@ -19,7 +24,7 @@ import {
   ConflictException,
   NotFoundException,
 } from "@/utils/exceptions";
-import { Prisma } from "@prisma/client";
+import { Prisma, type CheckoutAttempt } from "@prisma/client";
 
 const NOT_PAYABLE = "This invoice can't be paid online";
 const PAYMENT_SETUP =
@@ -246,6 +251,10 @@ class InvoicePayments {
   ): Promise<{ invoice: { publicId: string } } | null> {
     const { reference, amount, metadata } = data;
 
+    if (reference.trim().toLowerCase().startsWith("bachs:")) {
+      return null;
+    }
+
     const existing: ExistingPayment | null = await db.payment.findUnique({
       where: { reference },
       select: { invoice: { select: { publicId: true } } },
@@ -426,3 +435,149 @@ class InvoicePayments {
 }
 
 export const invoicePayments = new InvoicePayments();
+
+/**
+ * Applies a verified Bachs collection to an invoice inside the caller's
+ * serializable transaction.
+ *
+ * - Re-reads invoice status and outstanding balance inside `tx`.
+ * - For a valid unchanged remaining balance: increments `amountPaid`, updates
+ *   `status`/`paidAt`, calls `orderService.createFromInvoice(tx, invoice.id)`
+ *   once for product lines, issues a receipt in `tx` with `paymentId` and
+ *   `paymentMethod: "BACHS"`, and queues post-commit effects.
+ * - On void, changed balance, or competing manual payment: preserves payment
+ *   evidence and flags `REVIEW` without modifying the invoice or stock.
+ */
+export async function applyInvoice(
+  tx: Prisma.TransactionClient,
+  attempt: CheckoutAttempt,
+  reference: string,
+): Promise<"PAID" | "REVIEW"> {
+  const [merchant, invoice] = await Promise.all([
+    tx.merchantAccount.findUnique({
+      where: { id: attempt.merchantId },
+      select: { id: true, businessId: true },
+    }),
+    tx.invoice.findUnique({
+      where: { id: attempt.targetId },
+      select: {
+        id: true,
+        publicId: true,
+        businessId: true,
+        customerId: true,
+        invoiceNumber: true,
+        status: true,
+        currency: true,
+        clientName: true,
+        clientEmail: true,
+        clientPhone: true,
+        total: true,
+        amountPaid: true,
+      },
+    }),
+  ]);
+
+  if (!merchant || !invoice || invoice.businessId !== merchant.businessId) {
+    await queuePaymentEffects(tx, [
+      {
+        subjectId: attempt.id,
+        kind: PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+        recipientRole: PAYMENT_EFFECT_ROLE.OPS,
+        resourceId: attempt.id,
+      },
+    ]);
+    return "REVIEW";
+  }
+
+  const total = new Prisma.Decimal(invoice.total);
+  const currentPaid = new Prisma.Decimal(invoice.amountPaid);
+  const remaining = total
+    .minus(currentPaid)
+    .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+
+  const isPayable = PAYABLE_STATUSES.includes(invoice.status);
+  const currencyMatches = invoice.currency.trim().toUpperCase() === "NGN";
+  const balanceMatches = remaining.gt(0) && remaining.eq(attempt.gross);
+
+  const payment = await tx.payment.create({
+    data: {
+      businessId: invoice.businessId,
+      invoiceId: invoice.id,
+      customerId: invoice.customerId,
+      amount: attempt.gross,
+      method: "BACHS",
+      reference,
+      clientName: invoice.clientName,
+      clientEmail: invoice.clientEmail,
+      clientPhone: invoice.clientPhone,
+    },
+  });
+
+  if (!isPayable || !currencyMatches || !balanceMatches) {
+    await queuePaymentEffects(tx, [
+      {
+        subjectId: payment.id,
+        kind: PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+        recipientRole: PAYMENT_EFFECT_ROLE.OPS,
+        resourceId: payment.id,
+      },
+    ]);
+    return "REVIEW";
+  }
+
+  const newAmountPaid = currentPaid
+    .plus(attempt.gross)
+    .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const settled = newAmountPaid.gte(total);
+
+  await tx.invoice.update({
+    where: { id: invoice.id },
+    data: {
+      amountPaid: newAmountPaid,
+      status: settled ? "PAID" : "PARTIALLY_PAID",
+      ...(settled ? { paidAt: new Date() } : {}),
+    },
+  });
+
+  await orderService.createFromInvoice(tx, invoice.id);
+
+  const paidNumber = Number(attempt.gross);
+  const receipt = await receiptService.createInTransaction(tx, {
+    businessId: invoice.businessId,
+    customerId: invoice.customerId,
+    paymentId: payment.id,
+    name: invoice.clientName,
+    email: invoice.clientEmail,
+    phone: invoice.clientPhone,
+    currency: invoice.currency,
+    subtotal: paidNumber,
+    taxAmount: 0,
+    discount: 0,
+    total: paidNumber,
+    amountPaid: paidNumber,
+    paymentMethod: "BACHS",
+  });
+
+  await queuePaymentEffects(tx, [
+    {
+      subjectId: payment.id,
+      kind: PAYMENT_EFFECT_KIND.FINALIZE_RECEIPT,
+      recipientRole: PAYMENT_EFFECT_ROLE.SYSTEM,
+      resourceId: receipt.id,
+    },
+    {
+      subjectId: payment.id,
+      kind: PAYMENT_EFFECT_KIND.INVOICE_PAID_ALERT,
+      recipientRole: PAYMENT_EFFECT_ROLE.OWNER,
+      resourceId: payment.id,
+    },
+    {
+      subjectId: payment.id,
+      kind: PAYMENT_EFFECT_KIND.INVOICE_PAID_EMAIL,
+      recipientRole: PAYMENT_EFFECT_ROLE.CUSTOMER,
+      resourceId: payment.id,
+    },
+  ]);
+
+  return "PAID";
+}

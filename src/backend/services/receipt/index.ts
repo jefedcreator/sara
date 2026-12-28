@@ -25,11 +25,12 @@ export type CreateReceiptInput = {
   email?: string | null;
   phone?: string | null;
   currency: string;
-  subtotal: number;
-  taxAmount: number;
-  discount: number;
-  total: number;
-  amountPaid: number;
+  /** Monetary fields accept numbers or Prisma.Decimal for exact payment amounts. */
+  subtotal: number | Prisma.Decimal;
+  taxAmount: number | Prisma.Decimal;
+  discount: number | Prisma.Decimal;
+  total: number | Prisma.Decimal;
+  amountPaid: number | Prisma.Decimal;
   paymentMethod?: PaymentMethod | null;
   notes?: string | null;
   paymentId?: string | null;
