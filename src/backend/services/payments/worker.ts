@@ -16,6 +16,7 @@ import {
   PaymentEffectReviewError,
   executePaymentEffect,
 } from "@/backend/services/payments/effects";
+import { reconcile } from "@/backend/services/payments/reconcile";
 import { db } from "@/server/db";
 
 export const MAX_PAYMENT_BATCH_SIZE = 25;
@@ -610,6 +611,10 @@ export async function runPaymentBatch(
       if (outcome === "processed") processed += 1;
       else if (outcome === "review") review += 1;
     }
+  }
+
+  if (isWithinBudget()) {
+    review += await reconcile(now);
   }
 
   return { processed, review };

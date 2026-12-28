@@ -4,6 +4,7 @@ import { BachsRequestError } from "@/backend/services/bachs/client";
 const {
   mockedDb,
   mockedCollect,
+  mockedReconcile,
   mockedRefreshAccount,
   mockedFinalizeReceipt,
   mockedEmailService,
@@ -44,6 +45,7 @@ const {
     $transaction: vi.fn(),
   },
   mockedCollect: vi.fn(),
+  mockedReconcile: vi.fn(),
   mockedRefreshAccount: vi.fn(),
   mockedFinalizeReceipt: vi.fn(),
   mockedEmailService: {
@@ -72,6 +74,9 @@ vi.mock("@/backend/services/payments/collect", async (importOriginal) => {
     collect: mockedCollect,
   };
 });
+vi.mock("@/backend/services/payments/reconcile", () => ({
+  reconcile: mockedReconcile,
+}));
 vi.mock("@/backend/services/bachs/accounts", () => ({
   refreshAccount: mockedRefreshAccount,
 }));
@@ -118,6 +123,7 @@ beforeEach(() => {
     async (fn: (tx: typeof mockedDb) => Promise<unknown>) => fn(mockedDb),
   );
   mockedCollect.mockResolvedValue(undefined);
+  mockedReconcile.mockResolvedValue(0);
   mockedRefreshAccount.mockResolvedValue({});
   mockedFinalizeReceipt.mockResolvedValue(undefined);
   mockedEmailService.sendBookingConfirmationEmail.mockResolvedValue({
@@ -1060,5 +1066,15 @@ describe("runPaymentBatch — post-payment effects & replay", () => {
     expect(result).toEqual({ processed: 3, review: 3 });
     expect(mockedCollect).not.toHaveBeenCalled();
     expect(mockedRefreshAccount).toHaveBeenCalledWith("merch_1");
+    expect(mockedReconcile).toHaveBeenCalledWith(NOW);
+  });
+
+  it("calls reconcile after each batch and adds flagged items to review count", async () => {
+    mockedReconcile.mockResolvedValueOnce(2);
+
+    const result = await runPaymentBatch(NOW);
+
+    expect(mockedReconcile).toHaveBeenCalledWith(NOW);
+    expect(result).toEqual({ processed: 0, review: 2 });
   });
 });

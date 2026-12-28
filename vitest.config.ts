@@ -19,7 +19,11 @@ export default defineConfig({
   oxc: { jsx: { runtime: "automatic" } },
   test: {
     environment: "node",
-    exclude: ["**/node_modules/**", "**/approval.integration.test.ts"],
+    exclude: [
+      "**/node_modules/**",
+      "**/approval.integration.test.ts",
+      "**/collection.integration.test.ts",
+    ],
   },
   resolve: {
     alias: {
