@@ -439,7 +439,7 @@ class OrderService {
       clientPhone: input.clientPhone,
       clientEmail: input.clientEmail ?? null,
     });
-    const requestKey = input.requestKey?.trim() ?? undefined;
+    const requestKey = input.requestKey?.trim() || undefined;
 
     const loadWinner = async (
       client: Pick<Prisma.TransactionClient, "checkoutAttempt" | "order">,

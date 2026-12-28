@@ -168,7 +168,6 @@ describe("readBachsConfig", () => {
     };
     expect(requireBachsApiConfig(apiOnlyEnv)).toEqual({
       environment: "sandbox",
-      mode: "off",
       origin: "https://sandbox-api.bachs.io",
       apiKey: "sk_sandbox_refresh_only",
     });
@@ -202,10 +201,48 @@ describe("readBachsConfig", () => {
       }),
     ).toEqual({
       environment: "live",
-      mode: "all",
       origin: "https://api.bachs.io",
       apiKey: "sk_live_only",
     });
+  });
+
+  it("decouples requireBachsWebhookSecret and requireBachsApiConfig from unrelated malformed env vars", () => {
+    expect(
+      requireBachsWebhookSecret({
+        BACHS_ENV: "sandbox",
+        BACHS_WEBHOOK_SECRET: "whsec_valid_secret",
+        BACHS_API_KEY: "sk_live_wrong_prefix",
+        BACHS_PLATFORM_FEE_BPS: "not_a_number",
+        BACHS_CHECKOUT_MODE: "invalid_mode",
+      }),
+    ).toBe("whsec_valid_secret");
+
+    expect(
+      requireBachsApiConfig({
+        BACHS_ENV: "live",
+        BACHS_API_KEY: "sk_live_valid_key",
+        BACHS_PLATFORM_FEE_BPS: "not_a_number",
+        BACHS_CHECKOUT_MODE: "invalid_mode",
+      }),
+    ).toEqual({
+      environment: "live",
+      origin: "https://api.bachs.io",
+      apiKey: "sk_live_valid_key",
+    });
+
+    expect(() =>
+      requireBachsWebhookSecret({
+        BACHS_ENV: "staging",
+        BACHS_WEBHOOK_SECRET: "whsec_valid_secret",
+      }),
+    ).toThrow(/BACHS_ENV/);
+
+    expect(() =>
+      requireBachsApiConfig({
+        BACHS_ENV: "live",
+        BACHS_API_KEY: "sk_sandbox_wrong_env",
+      }),
+    ).toThrow(/sk_live_/);
   });
 
   it("parses process.env again at use even when SKIP_ENV_VALIDATION is set", () => {

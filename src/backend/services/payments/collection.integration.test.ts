@@ -1150,4 +1150,79 @@ describe("PostgreSQL payment concurrency and reconciliation guarantees", () => {
     });
     expect(reviewAlerts).toHaveLength(4);
   });
+
+  it("fulfils an attempt escalated to REVIEW by reconcile() when a delayed or replayed collection.succeeded arrives", async () => {
+    const { accountId, option, order, attempt } =
+      await seedOrderFixture("reconcile-then-collect");
+
+    const now = new Date();
+    const twentyMinutesAgo = new Date(now.getTime() - 20 * 60 * 1000);
+
+    // Expire the OPEN attempt so reconcile() escalates it to REVIEW while keeping openKey non-null.
+    await db.checkoutAttempt.update({
+      where: { id: attempt.id },
+      data: {
+        expiresAt: new Date(now.getTime() - 5 * 60 * 1000),
+        updatedAt: twentyMinutesAgo,
+      },
+    });
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const flagged = await reconcile(now);
+    errorSpy.mockRestore();
+    expect(flagged).toBe(1);
+
+    const afterReconcile = await db.checkoutAttempt.findUniqueOrThrow({
+      where: { id: attempt.id },
+    });
+    expect(afterReconcile.state).toBe("REVIEW");
+    expect(afterReconcile.openKey).not.toBeNull();
+    expect(await db.payment.count({ where: { orderId: order.id } })).toBe(0);
+
+    // Delayed or operator-replayed collection.succeeded arrives for the reconciled attempt.
+    const replayedEvent = await createSignedEvent({
+      accountId,
+      eventType: "collection.succeeded",
+      facts: {
+        kind: "collection.succeeded",
+        chargeId: `chg_replayed_${randomUUID()}`,
+        checkoutId: attempt.checkoutId,
+        reference: attempt.id,
+        status: "SUCCEEDED",
+        currency: "NGN",
+        amount: "10000.00",
+        occurredAt: now.toISOString(),
+      },
+    });
+
+    await runPaymentBatch(new Date());
+    await runPaymentBatch(new Date());
+
+    const finalAttempt = await db.checkoutAttempt.findUniqueOrThrow({
+      where: { id: attempt.id },
+    });
+    expect(finalAttempt.state).toBe("PAID");
+    expect(finalAttempt.openKey).toBeNull();
+
+    const finalEvent = await db.paymentEvent.findUniqueOrThrow({
+      where: { id: replayedEvent.id },
+    });
+    expect(finalEvent.state).toBe("DONE");
+    expect(finalEvent.reason).toBeNull();
+
+    const finalOrder = await db.order.findUniqueOrThrow({
+      where: { id: order.id },
+    });
+    expect(finalOrder.status).toBe("NEW");
+    expect(finalOrder.receiptId).toBeTruthy();
+
+    expect(await db.payment.count({ where: { orderId: order.id } })).toBe(1);
+    expect(
+      await db.receipt.count({ where: { businessId: order.businessId } }),
+    ).toBe(1);
+    expect(
+      (await db.productOption.findUniqueOrThrow({ where: { id: option.id } }))
+        .stock,
+    ).toBe(1);
+  });
 });

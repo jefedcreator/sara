@@ -9,6 +9,7 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/sara
+      DIRECT_URL: postgresql://postgres:postgres@postgres:5432/sara
     depends_on:
       postgres:
         condition: service_healthy
@@ -22,6 +23,7 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/sara
+      DIRECT_URL: postgresql://postgres:postgres@postgres:5432/sara
     depends_on:
       postgres:
         condition: service_healthy

@@ -434,9 +434,14 @@ export async function collect(
         return;
       }
 
-      // Distinct second payment for an attempt already settled or in review:
-      // record the actual funds separately and flag REVIEW without re-fulfilling.
-      if (attempt.state === "PAID" || attempt.state === "REVIEW") {
+      // Distinct second payment for an attempt already settled (or previously
+      // settled into REVIEW with openKey cleared): record the actual funds
+      // separately and flag REVIEW without re-fulfilling. Attempts escalated
+      // by reconcile() keep openKey non-null and still need initial fulfilment.
+      if (
+        attempt.state === "PAID" ||
+        (attempt.state === "REVIEW" && attempt.openKey === null)
+      ) {
         const snapshot = await loadLocalCustomerSnapshot(tx, attempt);
         if (!snapshot) {
           await quarantineEvent(tx, event.id, "target_not_found");

@@ -429,6 +429,59 @@ describe("collect", () => {
     });
   });
 
+  it("fulfils a reconciled REVIEW attempt whose openKey is still set when collection.succeeded arrives", async () => {
+    mockedDb.checkoutAttempt.findUnique.mockResolvedValueOnce(
+      buildAttempt({ state: "REVIEW", openKey: "merch_1:booking:bkg_1" }),
+    );
+
+    await collect("pevt_1", "lease_1");
+
+    expect(mockedApplyBooking).toHaveBeenCalledWith(
+      mockedDb,
+      expect.objectContaining({ id: "att_1", state: "REVIEW" }),
+      bachsPaymentReference("sandbox", "chg_1"),
+    );
+    expect(mockedDb.payment.create).not.toHaveBeenCalled();
+    expect(mockedDb.checkoutAttempt.update).toHaveBeenCalledWith({
+      where: { id: "att_1" },
+      data: { state: "PAID", openKey: null },
+    });
+    expect(mockedDb.paymentEvent.update).toHaveBeenCalledWith({
+      where: { id: "pevt_1" },
+      data: {
+        state: "DONE",
+        reason: null,
+        leaseToken: null,
+        leaseUntil: null,
+      },
+    });
+  });
+
+  it("treats a distinct second charge for an already-settled REVIEW attempt (openKey null) as duplicate_charge_for_attempt", async () => {
+    mockedDb.checkoutAttempt.findUnique.mockResolvedValueOnce(
+      buildAttempt({ state: "REVIEW", openKey: null }),
+    );
+    mockedDb.paymentEvent.findFirst.mockResolvedValueOnce(
+      buildEvent({}, { chargeId: "chg_2" }),
+    );
+
+    await collect("pevt_1", "lease_1");
+
+    expect(mockedApplyBooking).not.toHaveBeenCalled();
+    expect(mockedDb.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        reference: "bachs:sandbox:chg_2",
+      }),
+    });
+    expect(mockedDb.paymentEvent.update).toHaveBeenCalledWith({
+      where: { id: "pevt_1" },
+      data: expect.objectContaining({
+        state: "REVIEW",
+        reason: "duplicate_charge_for_attempt",
+      }),
+    });
+  });
+
   it("recovers from a concurrent P2002 on Payment.reference outside the aborted transaction", async () => {
     const p2002 = Object.assign(new Error("Unique constraint failed"), {
       code: "P2002",

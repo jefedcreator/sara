@@ -56,7 +56,7 @@ class InvoicePayments {
     requestKey?: string,
   ): Promise<{ paymentUrl: string }> {
     const config = readBachsConfig();
-    const normalizedRequestKey = requestKey?.trim() ?? undefined;
+    const normalizedRequestKey = requestKey?.trim() || undefined;
 
     let lastReservation:
       | {

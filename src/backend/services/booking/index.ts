@@ -157,7 +157,7 @@ class BookingService {
 
     const range = { start: input.startTime, end: terms.endTime };
     const takenMessage = service.bookingMode === "SLOT" ? SLOT_TAKEN : DATES_TAKEN;
-    const requestKey = input.requestKey?.trim() ?? undefined;
+    const requestKey = input.requestKey?.trim() || undefined;
 
     // Resolve before the serializable insert, so a retry cannot create a
     // second customer for the same booking.

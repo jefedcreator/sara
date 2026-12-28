@@ -15,7 +15,6 @@ export interface BachsConfig {
 
 export interface BachsApiConfig {
   environment: BachsEnvironment;
-  mode: BachsCheckoutMode;
   origin: BachsOrigin;
   apiKey: string;
 }
@@ -168,17 +167,19 @@ export function readBachsConfig(
 export function requireBachsApiConfig(
   source: Record<string, string | undefined> = process.env,
 ): BachsApiConfig {
-  const config = parseBaseBachsConfig(source);
-  if (!config.apiKey) {
+  const environment = parseEnvironment(source);
+  const origin = BACHS_ORIGINS[environment];
+  const rawApiKey = readOptionalTrimmed(source, "BACHS_API_KEY");
+  if (!rawApiKey) {
     throw new Error(
-      `BACHS_API_KEY is required for outbound Bachs API calls (${config.origin})`,
+      `BACHS_API_KEY is required for outbound Bachs API calls (${origin})`,
     );
   }
+  const apiKey = validateApiKey(rawApiKey, environment, origin);
   return {
-    environment: config.environment,
-    mode: config.mode,
-    origin: config.origin,
-    apiKey: config.apiKey,
+    environment,
+    origin,
+    apiKey,
   };
 }
 
@@ -189,11 +190,12 @@ export function requireBachsApiConfig(
 export function requireBachsWebhookSecret(
   source: Record<string, string | undefined> = process.env,
 ): string {
-  const config = parseBaseBachsConfig(source);
-  if (!config.webhookSecret) {
+  parseEnvironment(source);
+  const webhookSecret = readOptionalTrimmed(source, "BACHS_WEBHOOK_SECRET");
+  if (!webhookSecret) {
     throw new Error(
       "BACHS_WEBHOOK_SECRET is required for inbound Bachs webhook verification",
     );
   }
-  return config.webhookSecret;
+  return webhookSecret;
 }
