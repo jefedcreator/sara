@@ -156,7 +156,10 @@ function assertAccountIntegrity(
   const configuredPlatformId = process.env.BACHS_PLATFORM_ACCOUNT_ID?.trim();
   const returnedParent = account.platform_id ?? account.parent_account_id;
 
-  if (account.platform_id === null || account.parent_account_id === null) {
+  if (
+    !returnedParent &&
+    (account.platform_id === null || account.parent_account_id === null)
+  ) {
     throw new BachsRequestError({
       message: "Bachs account is missing its platform parent",
       code: "INVALID_RESPONSE",
@@ -274,15 +277,19 @@ function normalizeCapabilities(account: BachsAccountResponse): {
   transfer: boolean;
   payouts: boolean;
 } {
-  const card = isCapabilityActive(account.capabilities, "ngn_card_payments");
-  const transfer = isCapabilityActive(
-    account.capabilities,
-    "ngn_bank_transfer_payments",
-  );
+  const chargesDisabled = account.charges_enabled === false;
+  const card =
+    !chargesDisabled &&
+    isCapabilityActive(account.capabilities, "ngn_card_payments");
+  const transfer =
+    !chargesDisabled &&
+    isCapabilityActive(account.capabilities, "ngn_bank_transfer_payments");
   const payouts =
-    account.payouts_enabled === true ||
-    isCapabilityActive(account.capabilities, "payouts") ||
-    isCapabilityActive(account.capabilities, "ngn_payouts");
+    account.payouts_enabled === false
+      ? false
+      : account.payouts_enabled === true ||
+        isCapabilityActive(account.capabilities, "payouts") ||
+        isCapabilityActive(account.capabilities, "ngn_payouts");
 
   return { card, transfer, payouts };
 }

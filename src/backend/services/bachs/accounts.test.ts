@@ -451,6 +451,107 @@ describe("Bachs connected accounts", () => {
       expect(canCollect(refreshed, "all")).toBe(false);
     });
 
+    it("fails closed on explicit payouts_enabled: false or charges_enabled: false even when capabilities report active", async () => {
+      const row = makeRow({
+        id: "merch_explicit_false",
+        businessId: "biz_1",
+        environment: "sandbox",
+        accountId: "acct_explicit_false",
+        enrolled: true,
+        state: "ACTIVE",
+        card: true,
+        transfer: true,
+        payouts: true,
+        bankReady: true,
+        revision: 1,
+      });
+      store.set(row.id, row);
+
+      fetchMock
+        .mockResolvedValueOnce(
+          jsonResponse({
+            id: "acct_explicit_false",
+            livemode: false,
+            status: "active",
+            payouts_enabled: false,
+            charges_enabled: false,
+            capabilities: {
+              ngn_card_payments: "active",
+              ngn_bank_transfer_payments: "active",
+              payouts: "active",
+              ngn_payouts: "active",
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          jsonResponse({
+            data: [
+              {
+                id: "pd_1",
+                type: "bank_account",
+                currency: "NGN",
+                status: "approved",
+                is_default: true,
+              },
+            ],
+            has_more: false,
+          }),
+        );
+
+      const refreshed = await refreshAccount("merch_explicit_false");
+      expect(refreshed.payouts).toBe(false);
+      expect(refreshed.card).toBe(false);
+      expect(refreshed.transfer).toBe(false);
+      expect(refreshed.bankReady).toBe(true);
+      expect(canCollect(refreshed, "all")).toBe(false);
+    });
+
+    it("accepts a populated platform_id when parent_account_id is null, and rejects when both are null", async () => {
+      const row = makeRow({
+        id: "merch_parent_null",
+        businessId: "biz_1",
+        environment: "sandbox",
+        accountId: "acct_parent_null",
+        state: "NEW",
+        revision: 1,
+      });
+      store.set(row.id, row);
+
+      fetchMock
+        .mockResolvedValueOnce(
+          jsonResponse({
+            id: "acct_parent_null",
+            platform_id: "plat_123",
+            parent_account_id: null,
+            livemode: false,
+            status: "active",
+            payouts_enabled: true,
+            capabilities: {
+              ngn_card_payments: "active",
+            },
+          }),
+        )
+        .mockResolvedValueOnce(jsonResponse({ data: [], has_more: false }));
+
+      const ok = await refreshAccount("merch_parent_null");
+      expect(ok.state).toBe("ACTIVE");
+      expect(ok.card).toBe(true);
+      expect(ok.revision).toBe(2);
+
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({
+          id: "acct_parent_null",
+          platform_id: null,
+          parent_account_id: null,
+          livemode: false,
+          status: "active",
+        }),
+      );
+
+      await expect(refreshAccount("merch_parent_null")).rejects.toThrow();
+      expect(store.get("merch_parent_null")?.revision).toBe(2);
+    });
+
     it("fails closed when provider returns another merchant account ID", async () => {
       const row = makeRow({
         id: "merch_other",
