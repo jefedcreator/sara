@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isAxiosError } from "axios";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import {
@@ -56,6 +56,7 @@ export function CheckoutSheet({
 }: CheckoutSheetProps) {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const attemptKeyRef = useRef<{ signature: string; key: string } | null>(null);
 
   const defaultFulfilment: Fulfilment = page.offersDelivery
     ? "DELIVERY"
@@ -90,6 +91,7 @@ export function CheckoutSheet({
     });
     setRequestError(null);
     setIsPending(false);
+    attemptKeyRef.current = null;
   }, [defaultFulfilment, open, reset]);
 
   const fulfilment = watch("fulfilment");
@@ -113,7 +115,7 @@ export function CheckoutSheet({
     setIsPending(true);
 
     try {
-      const order = await api.public.order({
+      const payload = {
         productSlug: page.slug,
         optionId: option.id,
         quantity,
@@ -125,7 +127,13 @@ export function CheckoutSheet({
         clientName: values.clientName.trim(),
         clientPhone: values.clientPhone.trim(),
         clientEmail: values.clientEmail.trim() || null,
-      });
+      };
+      const signature = JSON.stringify(payload);
+      if (attemptKeyRef.current?.signature !== signature) {
+        attemptKeyRef.current = { signature, key: crypto.randomUUID() };
+      }
+      const order = await api.public.order(payload, attemptKeyRef.current.key);
+      attemptKeyRef.current = null;
       window.location.assign(order.paymentUrl);
     } catch (error) {
       setIsPending(false);
@@ -288,13 +296,11 @@ export function CheckoutSheet({
               isLoading={isPending}
               className="mt-1 w-full justify-between pr-2"
             >
-              {isPending
-                ? "Opening Paystack…"
-                : `Pay ${money(total)} with Paystack`}
+              {isPending ? "Opening checkout…" : `Pay ${money(total)}`}
               {isPending ? null : <ArrowDisc />}
             </Button>
             <p className="text-muted -mt-1 text-center text-[13px]">
-              Payment is handled by Paystack. You come back here afterwards.
+              You&apos;ll be taken to secure checkout and brought back here afterwards.
             </p>
           </form>
         </Modal.Content>

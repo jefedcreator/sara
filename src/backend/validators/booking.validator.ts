@@ -1,7 +1,27 @@
 import { z } from "zod";
+import { BadRequestException } from "@/utils/exceptions";
 import { baseQueryValidatorSchema, dateValidator } from "./index.validator";
 
 const cuidValidator = z.string().cuid("id must be a valid cuid");
+
+const idempotencyKeyHeaderSchema = z
+  .string()
+  .trim()
+  .uuid("Idempotency-Key must be a valid UUID");
+
+/**
+ * Reads and validates the optional `Idempotency-Key` request header as a UUID.
+ * Returns `undefined` when omitted so legacy clients remain compatible.
+ */
+export function readIdempotencyKey(headers: Headers): string | undefined {
+  const raw = headers.get("idempotency-key");
+  if (raw === null) return undefined;
+  const parsed = idempotencyKeyHeaderSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new BadRequestException("Idempotency-Key must be a valid UUID");
+  }
+  return parsed.data;
+}
 
 export const bookingValidatorSchema = z
   .object({
@@ -98,19 +118,19 @@ export const updateBookingValidatorSchema = z
   })
   .strict();
 
-export type BookingValidatorSchema = z.infer<typeof bookingValidatorSchema>;
-export type UpdateBookingValidatorSchema = z.infer<
+export type BookingValidatorSchema = z.output<typeof bookingValidatorSchema>;
+export type UpdateBookingValidatorSchema = z.output<
   typeof updateBookingValidatorSchema
 >;
-export type BookingQueryValidatorSchema = z.infer<
+export type BookingQueryValidatorSchema = z.output<
   typeof bookingQueryValidatorSchema
 >;
 
 /**
  * The customer's details on the public booking page. Email is required here
- * (though optional in the API) because confirmations, reminders and the
- * Paystack receipt all go to it; phone and notes are optional. Empty inputs
- * arrive as "" from the form and are dropped before sending.
+ * (though optional in the API) because confirmations and reminders go to it;
+ * phone and notes are optional. Empty inputs arrive as "" from the form and
+ * are dropped before sending.
  */
 export const bookingDetailsFormSchema = z
   .object({
@@ -135,7 +155,7 @@ export const bookingDetailsFormSchema = z
   })
   .strict();
 
-export type BookingDetailsFormSchema = z.infer<typeof bookingDetailsFormSchema>;
+export type BookingDetailsFormSchema = z.output<typeof bookingDetailsFormSchema>;
 
 /**
  * `POST /api/public/bookings` — the customer-facing booking page's payload.
@@ -157,6 +177,6 @@ export const publicBookingValidatorSchema = z
   })
   .strict();
 
-export type PublicBookingValidatorSchema = z.infer<
+export type PublicBookingValidatorSchema = z.output<
   typeof publicBookingValidatorSchema
 >;

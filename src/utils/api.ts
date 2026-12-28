@@ -310,13 +310,35 @@ export const api = {
       data<PublicServiceDto>(http.get(`/public/services/${encodeURIComponent(slug)}`, { params: { from, to } })),
     pickups: (slug: string, date: string, units: number) =>
       data<PublicServiceDto>(http.get(`/public/services/${encodeURIComponent(slug)}`, { params: { date, units } })),
-    book: (input: PublicBookingInput) =>
-      data<PublicBookingDto>(http.post("/public/bookings", input)),
-    order: (input: PublicOrderInput) =>
-      data<PublicOrderDto>(http.post("/public/orders", input)),
-    payInvoice: (publicId: string) =>
+    book: (input: PublicBookingInput, idempotencyKey?: string) =>
+      data<PublicBookingDto>(
+        http.post(
+          "/public/bookings",
+          input,
+          idempotencyKey
+            ? { headers: { "Idempotency-Key": idempotencyKey } }
+            : undefined,
+        ),
+      ),
+    order: (input: PublicOrderInput, idempotencyKey?: string) =>
+      data<PublicOrderDto>(
+        http.post(
+          "/public/orders",
+          input,
+          idempotencyKey
+            ? { headers: { "Idempotency-Key": idempotencyKey } }
+            : undefined,
+        ),
+      ),
+    payInvoice: (publicId: string, idempotencyKey?: string) =>
       data<PublicInvoicePaymentDto>(
-        http.post(`/public/invoices/${encodeURIComponent(publicId)}/pay`),
+        http.post(
+          `/public/invoices/${encodeURIComponent(publicId)}/pay`,
+          undefined,
+          idempotencyKey
+            ? { headers: { "Idempotency-Key": idempotencyKey } }
+            : undefined,
+        ),
       ),
   },
 

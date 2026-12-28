@@ -2,26 +2,31 @@ import { bodyValidatorMiddleware, withMiddleware } from "@/backend/middleware";
 import { bookingService } from "@/backend/services/booking";
 import {
   publicBookingValidatorSchema,
-  type PublicBookingValidatorSchema,
+  readIdempotencyKey,
 } from "@/backend/validators/booking.validator";
 import { InternalServerErrorException } from "@/utils/exceptions";
-import { appBaseUrl } from "@/utils/url";
 import { NextResponse } from "next/server";
+import type { z } from "zod";
 import type { ApiResponse } from "@/types";
 
 export const runtime = "nodejs";
 
 /**
  * @body PublicBookingValidatorSchema
- * @description Public (unauthenticated) booking creation + Paystack payment init.
+ * @description Public (unauthenticated) booking creation + Bachs checkout start.
  *              Used by the customer-facing booking page.
  * @contentType application/json
  * @auth none
  */
-export const POST = withMiddleware<PublicBookingValidatorSchema, null, null>(
+export const POST = withMiddleware<
+  z.output<typeof publicBookingValidatorSchema>,
+  null,
+  null
+>(
   async (request) => {
     try {
       const data = request.validatedData!;
+      const requestKey = readIdempotencyKey(request.headers);
       const result = await bookingService.createWithPayment({
         serviceSlug: data.serviceSlug,
         startTime: data.startTime,
@@ -30,14 +35,13 @@ export const POST = withMiddleware<PublicBookingValidatorSchema, null, null>(
         clientName: data.clientName,
         clientEmail: data.clientEmail,
         clientPhone: data.clientPhone,
-        // Back to Sara after checkout, handled by Paystack webhook GET redirect.
-        callbackUrl: (booking) =>
-          `${appBaseUrl()}/api/webhooks/paystack?b=${encodeURIComponent(booking.slug)}`,
+        notes: data.notes,
+        ...(requestKey ? { requestKey } : {}),
       });
 
       const response: ApiResponse<
         typeof result.booking & {
-          paymentUrl: string | null;
+          paymentUrl: string;
           paymentReference: string;
         }
       > = {

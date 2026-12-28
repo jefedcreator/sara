@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma, type CheckoutAttempt, type MerchantAccount } from "@prisma/client";
 
 vi.mock("@/server/db", () => {
   const db: any = {
     product: { findFirst: vi.fn() },
     productOption: { findMany: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+    merchantAccount: { findUnique: vi.fn() },
+    checkoutAttempt: { findUnique: vi.fn(), createMany: vi.fn() },
     order: {
       findFirst: vi.fn(),
       findUnique: vi.fn(),
@@ -23,13 +26,11 @@ vi.mock("@/server/db", () => {
   db.$transaction = vi.fn(async (cb: (tx: typeof db) => unknown) => cb(db));
   return { db };
 });
-vi.mock("@/backend/services/paystack", () => ({
-  paystackService: {
-    initializeTransaction: vi.fn().mockResolvedValue({
-      authorization_url: "https://paystack.test/pay",
-      reference: "ref_123",
-    }),
-  },
+vi.mock("@/backend/services/bachs/checkout", () => ({
+  openCheckout: vi.fn().mockResolvedValue({
+    paymentUrl: "https://checkout.bachs.io/s/ord_session",
+    paymentReference: "att_ord_1",
+  }),
 }));
 vi.mock("@/backend/services/customer", () => ({
   customerService: {
@@ -43,9 +44,9 @@ vi.mock("@/backend/services/email", () => ({
   },
 }));
 
+import { openCheckout } from "@/backend/services/bachs/checkout";
 import { customerService } from "@/backend/services/customer";
 import { emailService } from "@/backend/services/email";
-import { paystackService } from "@/backend/services/paystack";
 import { mockShelf } from "@/backend/test-utils/shelf";
 import { db } from "@/server/db";
 import {
@@ -63,15 +64,43 @@ import {
 const mockedDb = db as any;
 const mockedCustomer = customerService as any;
 const mockedEmail = emailService as any;
+const mockedOpenCheckout = vi.mocked(openCheckout);
+
+const envKeys = [
+  "BACHS_ENV",
+  "BACHS_CHECKOUT_MODE",
+  "BACHS_API_KEY",
+  "BACHS_WEBHOOK_SECRET",
+  "BACHS_PLATFORM_FEE_BPS",
+] as const;
+const savedEnv: Record<string, string | undefined> = {};
 
 let shelf: ReturnType<typeof mockShelf>;
+let attemptStore: Map<string, CheckoutAttempt>;
+
+const MERCHANT: MerchantAccount = {
+  id: "merch_1",
+  businessId: "biz_1",
+  environment: "sandbox",
+  accountId: "acct_bachs_1",
+  setupDigest: "setup_1",
+  createdAt: new Date("2026-01-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  enrolled: true,
+  card: true,
+  transfer: true,
+  payouts: true,
+  bankReady: true,
+  state: "ACTIVE",
+  checkedAt: new Date("2026-01-01T00:00:00.000Z"),
+  revision: 1,
+};
 
 const BUSINESS = {
   id: "biz_1",
   name: "Tobi Hair",
   slug: "tobi-hair",
   currency: "NGN",
-  paystackSubaccountCode: "ACCT_1",
   offersDelivery: true,
   offersPickup: true,
   deliveryFee: 3000,
@@ -179,8 +208,36 @@ function makeOrder(patch: Record<string, unknown> = {}): any {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  for (const k of envKeys) savedEnv[k] = process.env[k];
+  process.env.BACHS_ENV = "sandbox";
+  process.env.BACHS_CHECKOUT_MODE = "pilot";
+  process.env.BACHS_API_KEY = "sk_sandbox_test_key";
+  process.env.BACHS_WEBHOOK_SECRET = "whsec_test";
+  process.env.BACHS_PLATFORM_FEE_BPS = "150";
+
+  attemptStore = new Map();
   mockedCustomer.resolve.mockResolvedValue({ id: "cus_1" });
   mockedDb.product.findFirst.mockResolvedValue(PRODUCT);
+  mockedDb.merchantAccount.findUnique.mockResolvedValue(MERCHANT);
+  mockedDb.checkoutAttempt.findUnique.mockImplementation(async ({ where }: any) => {
+    const key = where?.merchantId_requestKey;
+    if (!key) return null;
+    return attemptStore.get(`${key.merchantId}:${key.requestKey}`) ?? null;
+  });
+  mockedDb.checkoutAttempt.createMany.mockImplementation(async ({ data }: any) => {
+    const row = data[0];
+    const mapKey = `${row.merchantId}:${row.requestKey}`;
+    if (attemptStore.has(mapKey)) return { count: 0 };
+    attemptStore.set(mapKey, {
+      id: "att_ord_1",
+      checkoutId: null,
+      expiresAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...row,
+    });
+    return { count: 1 };
+  });
   shelf = mockShelf(mockedDb.productOption, [
     { id: "opt_1", stock: 10, product: { tracksStock: true } },
   ]);
@@ -217,15 +274,21 @@ beforeEach(() => {
     cb(mockedDb),
   );
   mockedEmail.sendOrderEmail.mockResolvedValue({ success: true });
-  vi.mocked(paystackService.initializeTransaction).mockResolvedValue({
-    authorization_url: "https://paystack.test/pay",
-    reference: "ref_123",
-    access_code: "access_1",
+  mockedOpenCheckout.mockResolvedValue({
+    paymentUrl: "https://checkout.bachs.io/s/ord_session",
+    paymentReference: "att_ord_1",
   });
 });
 
+afterEach(() => {
+  for (const k of envKeys) {
+    if (savedEnv[k] === undefined) delete process.env[k];
+    else process.env[k] = savedEnv[k];
+  }
+});
+
 describe("orderService.startCheckout", () => {
-  it("holds the stock for 30 minutes and charges quantity × price + delivery fee", async () => {
+  it("holds the stock for 30 minutes, reserves a Bachs attempt, and charges quantity × price + delivery fee", async () => {
     const before = Date.now();
     const result = await checkout();
     const after = Date.now();
@@ -256,9 +319,9 @@ describe("orderService.startCheckout", () => {
       productOptionId: "opt_1",
       name: 'Frontal wig — 20"',
       quantity: 2,
-      unitPrice: 45000,
-      total: 90000,
     });
+    expect(Number(data.lines.create[0].unitPrice)).toBe(45000);
+    expect(Number(data.lines.create[0].total)).toBe(90000);
 
     expect(mockedDb.$transaction.mock.calls[0][1]).toEqual({
       isolationLevel: "Serializable",
@@ -271,29 +334,34 @@ describe("orderService.startCheckout", () => {
       email: "tolu@example.com",
     });
 
-    expect(result.paymentUrl).toBe("https://paystack.test/pay");
-    expect(result.paymentReference).toBe("ref_123");
-    expect(paystackService.initializeTransaction).toHaveBeenCalledWith(
-      expect.objectContaining({
-        email: "tolu@example.com",
-        amount: 9_300_000,
-        subaccountCode: "ACCT_1",
-        bearer: "account",
-        metadata: expect.objectContaining({
-          orderId: "ord_1",
-          orderSlug: result.order.slug,
-          businessId: "biz_1",
-          businessName: "Tobi Hair",
-          productId: "prd_1",
-          productName: "Frontal wig",
-          clientName: "Tolu Adeyemi",
-        }),
-      }),
-    );
+    const reserved = mockedDb.checkoutAttempt.createMany.mock.calls[0][0].data[0];
+    expect(reserved.merchantId).toBe("merch_1");
+    expect(reserved.accountId).toBe("acct_bachs_1");
+    expect(reserved.kind).toBe("order");
+    expect(reserved.targetId).toBe("ord_1");
+    expect(reserved.publicId).toBe("pub_1");
+    expect(reserved.gross.toFixed(2)).toBe("93000.00");
+    expect(reserved.currency).toBe("NGN");
 
-    const call = vi.mocked(paystackService.initializeTransaction).mock
-      .calls[0]![0];
-    expect(call.callbackUrl?.endsWith(`?o=${result.order.slug}`)).toBe(true);
+    expect(result.paymentUrl).toBe("https://checkout.bachs.io/s/ord_session");
+    expect(result.paymentReference).toBe("att_ord_1");
+    expect(mockedOpenCheckout).toHaveBeenCalledWith("att_ord_1");
+  });
+
+  it("calculates 2 × NGN 5,000 + NGN 800 delivery as 10800.00", async () => {
+    mockedDb.product.findFirst.mockResolvedValue({
+      ...PRODUCT,
+      price: new Prisma.Decimal("5000.00"),
+      business: { ...BUSINESS, deliveryFee: new Prisma.Decimal("800.00") },
+      options: [{ ...OPTION, price: null }],
+    });
+
+    await checkout({ quantity: 2, fulfilment: "DELIVERY" });
+
+    const reserved = mockedDb.checkoutAttempt.createMany.mock.calls[0][0].data[0];
+    expect(reserved.gross.toFixed(2)).toBe("10800.00");
+    expect(reserved.merchantId).toBe("merch_1");
+    expect(reserved.publicId).toBe("pub_1");
   });
 
   it("uses the option's own price when it has one", async () => {
@@ -307,7 +375,7 @@ describe("orderService.startCheckout", () => {
     const data = mockedDb.order.create.mock.calls[0][0].data;
     expect(Number(data.subtotal)).toBe(100000);
     expect(Number(data.total)).toBe(103000);
-    expect(data.lines.create[0].unitPrice).toBe(50000);
+    expect(Number(data.lines.create[0].unitPrice)).toBe(50000);
   });
 
   it("does not charge a delivery fee on pickup", async () => {
@@ -326,7 +394,7 @@ describe("orderService.startCheckout", () => {
 
     await expect(checkout({ quantity: 5 })).rejects.toThrow("Only 4 left");
     expect(mockedDb.order.create).not.toHaveBeenCalled();
-    expect(paystackService.initializeTransaction).not.toHaveBeenCalled();
+    expect(mockedOpenCheckout).not.toHaveBeenCalled();
   });
 
   it("lets an untracked option sell any quantity", async () => {
@@ -339,12 +407,10 @@ describe("orderService.startCheckout", () => {
     expect(mockedDb.order.create).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to customer@sara.app when the client gives no email", async () => {
+  it("allows checkout without a client email", async () => {
     await checkout({ clientEmail: null });
 
-    expect(paystackService.initializeTransaction).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "customer@sara.app" }),
-    );
+    expect(mockedOpenCheckout).toHaveBeenCalledWith("att_ord_1");
     expect(mockedDb.order.create.mock.calls[0][0].data.clientEmail).toBeNull();
   });
 
@@ -411,17 +477,51 @@ describe("orderService.startCheckout", () => {
     );
   });
 
-  it("refuses when the business can't take payments", async () => {
-    mockedDb.product.findFirst.mockResolvedValue({
-      ...PRODUCT,
-      business: { ...BUSINESS, paystackSubaccountCode: null },
+  it("refuses when the merchant is disabled before any hold is written", async () => {
+    mockedDb.merchantAccount.findUnique.mockResolvedValue({
+      ...MERCHANT,
+      state: "RESTRICTED",
     });
 
     await expect(checkout()).rejects.toThrow(
       "This business has not set up payment processing. Please contact the service provider.",
     );
     expect(mockedDb.$transaction).not.toHaveBeenCalled();
-    expect(paystackService.initializeTransaction).not.toHaveBeenCalled();
+    expect(mockedOpenCheckout).not.toHaveBeenCalled();
+  });
+
+  it("recovers a concurrent duplicate requestKey by loading the winner and comparing the digest", async () => {
+    const key = "33333333-3333-4333-8333-333333333333";
+    const first = await checkout({ requestKey: key });
+
+    mockedDb.order.findUnique.mockImplementation(async ({ where }: any) =>
+      where?.id === "ord_1" ? first.order : null,
+    );
+    mockedDb.$transaction.mockRejectedValueOnce(
+      Object.assign(new Error("Unique constraint failed"), { code: "P2002" }),
+    );
+
+    const replay = await checkout({ requestKey: key });
+    expect(replay.order.id).toBe("ord_1");
+    expect(replay.paymentReference).toBe("att_ord_1");
+
+    await expect(
+      checkout({ requestKey: key, quantity: 3 }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("cannot permanently reserve stock when checkout fails with an outage", async () => {
+    mockedOpenCheckout.mockRejectedValueOnce(new Error("Bachs outage"));
+
+    await expect(checkout()).rejects.toThrow("Bachs outage");
+
+    const createdData = mockedDb.order.create.mock.calls[0][0].data;
+    expect(createdData.status).toBe("AWAITING_PAYMENT");
+    expect(createdData.holdExpiresAt).toBeInstanceOf(Date);
+    expect(createdData.holdExpiresAt.getTime()).toBeLessThanOrEqual(
+      Date.now() + 31 * 60 * 1000,
+    );
+    expect(shelf.stockOf("opt_1")).toBe(10);
   });
 
   it("retries once on a serialization failure", async () => {
@@ -431,7 +531,7 @@ describe("orderService.startCheckout", () => {
 
     expect(mockedDb.$transaction).toHaveBeenCalledTimes(2);
     expect(result.order.id).toBe("ord_1");
-    expect(paystackService.initializeTransaction).toHaveBeenCalledTimes(1);
+    expect(mockedOpenCheckout).toHaveBeenCalledTimes(1);
   });
 
   it("reports a conflict when the retry also loses the race", async () => {
@@ -441,7 +541,7 @@ describe("orderService.startCheckout", () => {
 
     await expect(checkout()).rejects.toBeInstanceOf(ConflictException);
     expect(mockedDb.$transaction).toHaveBeenCalledTimes(2);
-    expect(paystackService.initializeTransaction).not.toHaveBeenCalled();
+    expect(mockedOpenCheckout).not.toHaveBeenCalled();
   });
 });
 
