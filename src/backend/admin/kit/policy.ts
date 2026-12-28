@@ -45,6 +45,12 @@ export type ResourceHooks = {
     data: AdminWriteBody,
     mode: 'create' | 'update'
   ) => AdminWriteBody;
+  /** Runs before create, update or delete; throw to block the mutation. */
+  guardWrite?: (change: {
+    mode: 'create' | 'update' | 'delete';
+    before: Record<string, unknown> | null;
+    body: AdminWriteBody | null;
+  }) => Promise<void> | void;
   /** Runs after a write lands, with the row before and after it. */
   afterWrite?: (change: {
     mode: 'create' | 'update' | 'delete';

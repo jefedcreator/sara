@@ -1,5 +1,7 @@
 import { nameKey } from "@/backend/services/customer/normalize";
-import { type AdminRegistry, resolveRegistry } from "./kit/policy";
+import { db } from "@/server/db";
+import { ForbiddenException } from "@/utils/exceptions";
+import { type AdminRegistry, type ResourceHooks, resolveRegistry } from "./kit/policy";
 import type { ResolvedRegistry } from "./kit/types";
 
 // Spec §7.2, the Sara table: what /api/admin exposes, and why anything isn't.
@@ -9,6 +11,124 @@ import type { ResolvedRegistry } from "./kit/types";
 // `sessionToken`) are hidden by the kit itself, so nothing here lists them.
 
 const TOTALS_NOTE = "Totals aren't recomputed from lines or payments.";
+const PROVIDER_PAYMENT_METHODS = new Set(["BACHS", "PAYSTACK", "STRIPE"]);
+const RECEIPT_IDENTITY_FIELDS = [
+  "businessId",
+  "paymentId",
+  "paymentMethod",
+  "receiptNumber",
+  "publicId",
+  "slug",
+] as const;
+
+function isProviderPaymentMethod(value: unknown): boolean {
+  return typeof value === "string" && PROVIDER_PAYMENT_METHODS.has(value);
+}
+
+function isProviderPaymentReference(value: unknown): boolean {
+  return typeof value === "string" && value.startsWith("bachs:");
+}
+
+function isProviderPaymentRow(row: Record<string, unknown> | null): boolean {
+  if (!row) return false;
+  return (
+    isProviderPaymentMethod(row.method) ||
+    isProviderPaymentReference(row.reference)
+  );
+}
+
+async function isLinkedToProviderPayment(paymentId: unknown): Promise<boolean> {
+  if (typeof paymentId !== "string" || paymentId.length === 0) return false;
+  const payment = await db.payment.findUnique({
+    where: { id: paymentId },
+    select: { method: true, reference: true },
+  });
+  return isProviderPaymentRow(payment as Record<string, unknown> | null);
+}
+
+const guardPaymentWrite: NonNullable<ResourceHooks["guardWrite"]> = ({
+  mode,
+  before,
+  body,
+}) => {
+  if (mode === "create") {
+    if (
+      body &&
+      (isProviderPaymentMethod(body.method) ||
+        isProviderPaymentReference(body.reference))
+    ) {
+      throw new ForbiddenException("Provider payments can't be created here");
+    }
+    return;
+  }
+
+  if (mode === "update") {
+    if (isProviderPaymentRow(before)) {
+      throw new ForbiddenException("Provider payments can't be changed here");
+    }
+    if (
+      body &&
+      (isProviderPaymentMethod(body.method) ||
+        isProviderPaymentReference(body.reference))
+    ) {
+      throw new ForbiddenException(
+        "Payments can't be switched to a provider method here",
+      );
+    }
+    return;
+  }
+
+  if (isProviderPaymentRow(before)) {
+    throw new ForbiddenException("Provider payments can't be deleted here");
+  }
+};
+
+const guardReceiptWrite: NonNullable<ResourceHooks["guardWrite"]> = async ({
+  mode,
+  before,
+  body,
+}) => {
+  if (mode === "create") {
+    if (
+      body &&
+      (isProviderPaymentMethod(body.paymentMethod) ||
+        (await isLinkedToProviderPayment(body.paymentId)))
+    ) {
+      throw new ForbiddenException(
+        "Provider-backed receipts can't be created here",
+      );
+    }
+    return;
+  }
+
+  if (mode !== "update" || !body) return;
+
+  const beforeProviderBacked =
+    (before !== null && isProviderPaymentMethod(before.paymentMethod)) ||
+    (await isLinkedToProviderPayment(before?.paymentId));
+
+  if (beforeProviderBacked) {
+    for (const field of RECEIPT_IDENTITY_FIELDS) {
+      if (field in body && body[field] !== before?.[field]) {
+        throw new ForbiddenException(
+          "Provider-backed receipt identities can't be changed here",
+        );
+      }
+    }
+    return;
+  }
+
+  if (
+    isProviderPaymentMethod(body.paymentMethod) ||
+    ("paymentId" in body &&
+      body.paymentId !== before?.paymentId &&
+      (await isLinkedToProviderPayment(body.paymentId)))
+  ) {
+    throw new ForbiddenException(
+      "Receipts can't be linked to provider payments here",
+    );
+  }
+};
 
 /**
  * Keeps `Customer.nameKey` in step with `name`. Sara writes the key whenever
@@ -106,6 +226,7 @@ export const adminRegistry: AdminRegistry = {
       group: "Sales",
       title: "receiptNumber",
       note: TOTALS_NOTE,
+      hooks: { guardWrite: guardReceiptWrite },
     },
     {
       key: "receipt-lines",
@@ -133,7 +254,8 @@ export const adminRegistry: AdminRegistry = {
       model: "Payment",
       group: "Sales",
       title: "clientName",
-      note: "Changes this record only. Paystack isn't contacted.",
+      note: "Offline payments only. Provider payments can't be created, edited or deleted here.",
+      hooks: { guardWrite: guardPaymentWrite },
     },
     {
       key: "chat-identities",
@@ -177,6 +299,10 @@ export const adminRegistry: AdminRegistry = {
     AssistantAction: "Immutable approvals must use the scoped assistant lifecycle.",
     AssistantUsage: "Internal request accounting; not an owner-facing usage screen.",
     AssistantDailyUsage: "Atomic quota counters must only change through reservations.",
+    CheckoutAttempt: "Durable checkout attempts are managed by the payments lifecycle.",
+    MerchantAccount: "Connected Bachs merchant accounts are managed by the payments lifecycle.",
+    PaymentEffect: "Durable post-payment side-effect jobs must not be edited.",
+    PaymentEvent: "Durable provider webhook events and processing leases must not be edited.",
     ProcessedChatMessage: "Durable provider replay claims must not be edited.",
     VerificationToken: "Sign-in tokens with no single id.",
   },

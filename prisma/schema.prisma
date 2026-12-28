@@ -35,6 +35,7 @@ enum InvoiceStatus {
 enum PaymentMethod {
   STRIPE
   PAYSTACK
+  BACHS
   CASH
   BANK_TRANSFER
 }
@@ -129,6 +130,7 @@ model Business {
   googleCalendarConnectedAt  DateTime?
 
   owner            User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  merchantAccounts MerchantAccount[]
   services         Service[]
   products         Product[]
   customers        Customer[]
@@ -780,4 +782,94 @@ model ProcessedChatMessage {
   session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@unique([sessionId, messageId])
+}
+
+// --- Bachs Connect & Durable Payment Work ---
+
+model MerchantAccount {
+  id          String            @id @default(cuid())
+  businessId  String
+  environment String
+  accountId   String?
+  setupDigest String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  enrolled    Boolean           @default(false)
+  card        Boolean           @default(false)
+  transfer    Boolean           @default(false)
+  payouts     Boolean           @default(false)
+  bankReady   Boolean           @default(false)
+  state       String            @default("NEW")
+  checkedAt   DateTime?
+  revision    Int               @default(0)
+  business    Business          @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  attempts    CheckoutAttempt[]
+
+  @@unique([businessId, environment])
+  @@unique([environment, accountId])
+}
+
+model CheckoutAttempt {
+  id          String          @id @default(cuid())
+  merchantId  String
+  accountId   String
+  environment String
+  kind        String
+  targetId    String
+  publicId    String
+  requestKey  String
+  digest      String
+  gross       Decimal         @db.Decimal(10, 2)
+  fee         Decimal         @db.Decimal(10, 2)
+  currency    String
+  state       String
+  checkoutId  String?
+  holdUntil   DateTime?
+  expiresAt   DateTime?
+  openKey     String?         @unique
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  merchant MerchantAccount @relation(fields: [merchantId], references: [id], onDelete: Restrict)
+
+  @@unique([merchantId, requestKey])
+  @@unique([environment, checkoutId])
+  @@index([kind, targetId])
+  @@index([state, updatedAt])
+}
+
+model PaymentEvent {
+  id          String    @id @default(cuid())
+  environment String
+  eventId     String
+  accountId   String?
+  eventType   String
+  facts       Json
+  state       String
+  reason      String?
+  leaseUntil  DateTime?
+  leaseToken  String?
+  retries     Int       @default(0)
+  nextAt      DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([environment, eventId])
+  @@index([state, nextAt])
+}
+
+model PaymentEffect {
+  id         String    @id @default(cuid())
+  key        String    @unique
+  kind       String
+  resourceId String
+  state      String
+  retries    Int       @default(0)
+  nextAt     DateTime  @default(now())
+  leaseUntil DateTime?
+  leaseToken String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([state, nextAt])
 }
