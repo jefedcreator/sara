@@ -101,15 +101,24 @@ const guardReceiptWrite: NonNullable<ResourceHooks["guardWrite"]> = async ({
     return;
   }
 
-  if (mode !== "update" || !body) return;
-
   const beforeProviderBacked =
     (before !== null && isProviderPaymentMethod(before.paymentMethod)) ||
     (await isLinkedToProviderPayment(before?.paymentId));
 
+  if (mode === "delete") {
+    if (beforeProviderBacked) {
+      throw new ForbiddenException(
+        "Provider-backed receipts can't be deleted here",
+      );
+    }
+    return;
+  }
+
+  if (!body) return;
+
   if (beforeProviderBacked) {
     for (const field of RECEIPT_IDENTITY_FIELDS) {
-      if (field in body && body[field] !== before?.[field]) {
+      if (body[field] !== undefined && body[field] !== before?.[field]) {
         throw new ForbiddenException(
           "Provider-backed receipt identities can't be changed here",
         );
@@ -120,7 +129,7 @@ const guardReceiptWrite: NonNullable<ResourceHooks["guardWrite"]> = async ({
 
   if (
     isProviderPaymentMethod(body.paymentMethod) ||
-    ("paymentId" in body &&
+    (body.paymentId !== undefined &&
       body.paymentId !== before?.paymentId &&
       (await isLinkedToProviderPayment(body.paymentId)))
   ) {

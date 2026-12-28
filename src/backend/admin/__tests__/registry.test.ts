@@ -365,6 +365,102 @@ describe("payment and receipt admin write guards", () => {
     expect(mockDb.receipt.update).not.toHaveBeenCalled();
   });
 
+  it("blocks deleting a provider-backed receipt", async () => {
+    mockDb.receipt.findUnique.mockResolvedValue({
+      id: "rcp_1",
+      slug: "rcp-1",
+      publicId: "pub_1",
+      businessId: "biz_1",
+      paymentId: "pay_1",
+      receiptNumber: "RCP-1001",
+      paymentMethod: "BACHS",
+      notes: null,
+    });
+
+    await expect(
+      deleteRecord(resolved, receipts, "rcp_1"),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(mockDb.receipt.delete).not.toHaveBeenCalled();
+  });
+
+  it("blocks creating a provider-backed receipt or linking an offline receipt to a provider payment", async () => {
+    mockDb.payment.findUnique.mockResolvedValue({
+      method: "BACHS",
+      reference: "bachs:live:chg_123",
+    });
+
+    await expect(
+      createRecord(resolved, receipts, {
+        slug: "rcp-new",
+        businessId: "biz_1",
+        receiptNumber: "RCP-1002",
+        total: "5000.00",
+        amountPaid: "5000.00",
+        paymentMethod: "BACHS",
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      createRecord(resolved, receipts, {
+        slug: "rcp-linked",
+        businessId: "biz_1",
+        receiptNumber: "RCP-1003",
+        total: "5000.00",
+        amountPaid: "5000.00",
+        paymentId: "pay_1",
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    mockDb.receipt.findUnique.mockResolvedValue({
+      id: "rcp_offline",
+      slug: "rcp-offline",
+      publicId: "pub_offline",
+      businessId: "biz_1",
+      paymentId: null,
+      receiptNumber: "RCP-1004",
+      paymentMethod: "CASH",
+      notes: null,
+    });
+
+    await expect(
+      updateRecord(resolved, receipts, "rcp_offline", { paymentMethod: "BACHS" }),
+    ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      updateRecord(resolved, receipts, "rcp_offline", { paymentId: "pay_1" }),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(mockDb.receipt.create).not.toHaveBeenCalled();
+    expect(mockDb.receipt.update).not.toHaveBeenCalled();
+  });
+
+  it("allows non-identity updates on a provider-backed receipt even with explicit undefined identity keys", async () => {
+    const existing = {
+      id: "rcp_1",
+      slug: "rcp-1",
+      publicId: "pub_1",
+      businessId: "biz_1",
+      paymentId: "pay_1",
+      receiptNumber: "RCP-1001",
+      paymentMethod: "BACHS",
+      notes: null,
+      business: { id: "biz_1", name: "Studio" },
+      customer: null,
+      payment: { id: "pay_1", clientName: "Ada" },
+    };
+    mockDb.receipt.findUnique.mockResolvedValue(existing);
+    mockDb.receipt.update.mockResolvedValue({ ...existing, notes: "Updated note" });
+
+    const updated = await updateRecord(resolved, receipts, "rcp_1", {
+      notes: "Updated note",
+      paymentMethod: undefined,
+    });
+
+    expect(updated.notes).toBe("Updated note");
+    expect(mockDb.receipt.update).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects deleting a business linked to a MerchantAccount", async () => {
     mockDb.business.findUnique.mockResolvedValue({
       id: "biz_1",
