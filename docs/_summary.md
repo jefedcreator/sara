@@ -2,6 +2,16 @@
 
 27 December 2026 · [Clerzo comparison, sources and settlement risk](./clerzo.md)
 
+## Implementation plans
+
+Start with the [execution order and launch checks](./superpowers/specs/2026-12-28-clerzo-to-sara-design.md). The original recommendations follow below.
+
+- [First sale](./superpowers/plans/2026-12-28-sara-first-sale.md) covers landing copy, read-only previews and setup through the first usable customer link.
+- [Owner actions](./superpowers/plans/2026-12-28-sara-owner-actions.md) covers payment reminders, prioritised daily work and assistant acceptance.
+- [Commercial tests](./superpowers/plans/2026-12-28-sara-commercial-tests.md) covers settlement evidence, owner interviews, conversion, repeat sales, pricing and a consented case study.
+
+## Audience hypothesis
+
 **First audience to test** — Nigerian stylists who book appointments and also sell hair products. One owner can demonstrate the two things that distinguish Sara from the bookkeeping workflow [Clerzo presents](https://www.clerzo.com/). A customer can reserve a real opening or order a specific product. Either way, the seller knows what was paid and what to prepare. This is an audience hypothesis to test alongside service-only and product-only owners.
 
 ## What the first screen could say

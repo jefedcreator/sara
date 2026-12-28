@@ -2,6 +2,8 @@
 
 27 December 2026 · Nigerian small businesses · [Priorities and sales experiments](./_summary.md)
 
+The [implementation index](./superpowers/specs/2026-12-28-clerzo-to-sara-design.md) maps these findings to three plans for [the first sale](./superpowers/plans/2026-12-28-sara-first-sale.md), [owner actions](./superpowers/plans/2026-12-28-sara-owner-actions.md) and [commercial tests](./superpowers/plans/2026-12-28-sara-commercial-tests.md). The [Bachs migration](./superpowers/plans/2026-12-28-bachs-payments.md) owns provider changes and settlement verification.
+
 **Clerzo makes keeping records look easy. Sara can make getting paid look easy.** Both can help a seller remember an invoice. Sara can also give the customer a way to pay the balance, issue a receipt and tell the seller what to do next. That customer interaction gives Sara a stronger story for a business selling through DMs.
 
 Consider a stylist who sells wigs and installs them. She needs to know who paid, which length is available and whether Friday is free. Her customer needs to choose a length or time and pay. Sara can serve both sides. An owner primarily trying to understand supplier spend and debts has a clearer reason to choose Clerzo today.
