@@ -20,6 +20,191 @@
       }
     },
     "schemas": {
+      "accountLinkResponseSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "$ref": "#/components/schemas/connectUrl"
+          },
+          "expires_at": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "accountRequirementsSchema": {
+        "type": "object",
+        "properties": {
+          "currently_due": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "past_due": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pending_verification": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "disabled_reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "accountUpdatedFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "account.updated"
+            ]
+          },
+          "accountId": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "payoutsEnabled": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "chargesEnabled": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "accountId",
+          "status",
+          "payoutsEnabled",
+          "chargesEnabled",
+          "occurredAt"
+        ]
+      },
+      "accountUpdatedInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "account.updated"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "state": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "payouts_enabled": {
+                "$ref": "#/components/schemas/nullableBoolean"
+              },
+              "charges_enabled": {
+                "$ref": "#/components/schemas/nullableBoolean"
+              },
+              "updated_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "status",
+              "state",
+              "payouts_enabled",
+              "charges_enabled",
+              "updated_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
+      },
+      "adjustStockRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "adjust_stock"
+            ]
+          },
+          "optionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove",
+              "set"
+            ]
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/safeInteger"
+          }
+        },
+        "required": [
+          "kind",
+          "optionId",
+          "mode",
+          "quantity"
+        ],
+        "additionalProperties": false
+      },
       "adminAnalyticsQueryDoc": {
         "type": "object",
         "properties": {
@@ -31,23 +216,6 @@
               "90"
             ],
             "description": "Window length in days ending yesterday (7, 30 or 90)"
-          }
-        },
-        "required": [
-          "days"
-        ]
-      },
-      "adminSearchConsoleQueryDoc": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "string",
-            "enum": [
-              "7",
-              "30",
-              "90"
-            ],
-            "description": "Window length in days ending on Search Console's last settled day (7, 30 or 90)"
           }
         },
         "required": [
@@ -82,6 +250,17 @@
           }
         }
       },
+      "adminPathSchema": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
       "adminRecordParams": {
         "type": "object",
         "properties": {
@@ -111,11 +290,117 @@
           "resource"
         ]
       },
+      "adminSearchConsoleQueryDoc": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "string",
+            "enum": [
+              "7",
+              "30",
+              "90"
+            ],
+            "description": "Window length in days ending on Search Console's last settled day (7, 30 or 90)"
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
       "adminWriteBodyDoc": {
         "type": "object",
         "properties": {},
         "additionalProperties": true,
         "description": "A JSON object of the resource's writable fields"
+      },
+      "amountString": {
+        "type": "string",
+        "pattern": "^\\d+(?:\\.\\d{1,2})?$"
+      },
+      "analyticsQuerySchema": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "assistantAudioFieldsSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/assistantRequestIdSchema"
+          },
+          "conversationId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistantConversationIdSchema"
+              }
+            ]
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "additionalProperties": false
+      },
+      "assistantConversationIdSchema": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "AssistantDraftValidatorSchema": {},
+      "assistantDraftValidatorSchema": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "$ref": "#/components/schemas/assistantConversationIdSchema"
+          }
+        },
+        "required": [
+          "conversationId"
+        ],
+        "additionalProperties": false
+      },
+      "assistantListQueryValidatorSchema": {
+        "type": "object",
+        "properties": {
+          "conversationId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistantConversationIdSchema"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "assistantMessageValidatorSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/assistantRequestIdSchema"
+          },
+          "conversationId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/assistantConversationIdSchema"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "requestId",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "assistantRequestIdSchema": {
+        "type": "string",
+        "format": "uuid"
       },
       "AtlasGeocodeQueryValidatorSchema": {
         "type": "object",
@@ -138,7 +423,8 @@
         },
         "required": [
           "q"
-        ]
+        ],
+        "additionalProperties": false
       },
       "atlasGeocodeQueryValidatorSchema": {
         "type": "object",
@@ -161,7 +447,8 @@
         },
         "required": [
           "q"
-        ]
+        ],
+        "additionalProperties": false
       },
       "AtlasReverseQueryValidatorSchema": {
         "type": "object",
@@ -186,7 +473,8 @@
         "required": [
           "lat",
           "lon"
-        ]
+        ],
+        "additionalProperties": false
       },
       "atlasReverseQueryValidatorSchema": {
         "type": "object",
@@ -211,7 +499,8 @@
         "required": [
           "lat",
           "lon"
-        ]
+        ],
+        "additionalProperties": false
       },
       "AtlasRouteBodyValidatorSchema": {
         "type": "object",
@@ -231,7 +520,8 @@
             "required": [
               "lat",
               "lon"
-            ]
+            ],
+            "additionalProperties": false
           },
           "destination": {
             "type": "object",
@@ -248,7 +538,8 @@
             "required": [
               "lat",
               "lon"
-            ]
+            ],
+            "additionalProperties": false
           },
           "profile": {
             "type": "string",
@@ -264,7 +555,8 @@
         "required": [
           "origin",
           "destination"
-        ]
+        ],
+        "additionalProperties": false
       },
       "atlasRouteBodyValidatorSchema": {
         "type": "object",
@@ -284,7 +576,8 @@
             "required": [
               "lat",
               "lon"
-            ]
+            ],
+            "additionalProperties": false
           },
           "destination": {
             "type": "object",
@@ -301,7 +594,8 @@
             "required": [
               "lat",
               "lon"
-            ]
+            ],
+            "additionalProperties": false
           },
           "profile": {
             "type": "string",
@@ -317,7 +611,8 @@
         "required": [
           "origin",
           "destination"
-        ]
+        ],
+        "additionalProperties": false
       },
       "AtlasSearchQueryValidatorSchema": {
         "type": "object",
@@ -351,7 +646,8 @@
         "required": [
           "lat",
           "lon"
-        ]
+        ],
+        "additionalProperties": false
       },
       "atlasSearchQueryValidatorSchema": {
         "type": "object",
@@ -385,7 +681,72 @@
         "required": [
           "lat",
           "lon"
+        ],
+        "additionalProperties": false
+      },
+      "attemptStateSchema": {
+        "type": "string",
+        "enum": [
+          "CREATING",
+          "OPEN",
+          "UNKNOWN",
+          "FAILED",
+          "EXPIRED",
+          "PAID",
+          "REVIEW"
         ]
+      },
+      "bachsAccountResponseSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "livemode": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "platform_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "parent_account_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "payouts_enabled": {
+            "type": "boolean"
+          },
+          "charges_enabled": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/capabilityEntrySchema"
+            }
+          },
+          "requirements": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/accountRequirementsSchema"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": true
       },
       "baseQueryValidatorSchema": {
         "type": "object",
@@ -438,6 +799,17 @@
       "body": {
         "$ref": "#/components/schemas/shape"
       },
+      "bodySchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "bookingDetailsFormSchema": {
         "type": "object",
         "properties": {
@@ -469,167 +841,10 @@
         "additionalProperties": false
       },
       "BookingQueryValidatorSchema": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "default": 1,
-            "type": "string"
-          },
-          "size": {
-            "default": 10,
-            "type": "string"
-          },
-          "query": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "sortBy": {
-            "type": "string",
-            "enum": [
-              "startTime",
-              "createdAt",
-              "updatedAt",
-              "status"
-            ],
-            "default": "createdAt"
-          },
-          "sortOrder": {
-            "type": "string",
-            "enum": [
-              "asc",
-              "desc"
-            ],
-            "default": "desc"
-          },
-          "all": {
-            "type": "string"
-          },
-          "isOg": {
-            "type": "string"
-          },
-          "isMomentOg": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "CONFIRMED",
-              "COMPLETED",
-              "CANCELLED"
-            ]
-          },
-          "serviceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "bookingQueryValidatorSchema": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "default": 1,
-            "type": "string"
-          },
-          "size": {
-            "default": 10,
-            "type": "string"
-          },
-          "query": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "sortBy": {
-            "type": "string",
-            "enum": [
-              "startTime",
-              "createdAt",
-              "updatedAt",
-              "status"
-            ],
-            "default": "createdAt"
-          },
-          "sortOrder": {
-            "type": "string",
-            "enum": [
-              "asc",
-              "desc"
-            ],
-            "default": "desc"
-          },
-          "all": {
-            "type": "string"
-          },
-          "isOg": {
-            "type": "string"
-          },
-          "isMomentOg": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "CONFIRMED",
-              "COMPLETED",
-              "CANCELLED"
-            ]
-          },
-          "serviceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
+        "type": "object"
       },
       "BookingValidatorSchema": {
-        "type": "object",
-        "properties": {
-          "serviceId": {
-            "$ref": "#/components/schemas/cuidValidator"
-          },
-          "startTime": {
-            "type": "object"
-          },
-          "endTime": {
-            "type": "object"
-          },
-          "units": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 90
-          },
-          "clientName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          },
-          "clientEmail": {
-            "type": "string",
-            "format": "email"
-          },
-          "clientPhone": {
-            "type": "string",
-            "maxLength": 20
-          },
-          "notes": {
-            "type": "string",
-            "maxLength": 1000
-          },
-          "clientLat": {
-            "type": "number",
-            "maximum": 90
-          },
-          "clientLong": {
-            "type": "number",
-            "maximum": 180
-          }
-        },
-        "required": [
-          "serviceId",
-          "startTime",
-          "clientName"
-        ]
+        "type": "object"
       },
       "bookingValidatorSchema": {
         "type": "object",
@@ -678,7 +893,8 @@
           "serviceId",
           "startTime",
           "clientName"
-        ]
+        ],
+        "additionalProperties": false
       },
       "booleanField": {
         "type": "boolean"
@@ -809,7 +1025,7 @@
             "type": "string",
             "minLength": 3,
             "maxLength": 3,
-            "default": "USD"
+            "default": "NGN"
           },
           "latitude": {
             "type": "number",
@@ -847,15 +1063,53 @@
                 "$ref": "#/components/schemas/booleanField"
               }
             ]
-          },
-          "monoCode": {
-            "type": "string",
-            "minLength": 1
           }
         },
         "required": [
           "name",
-          "monoCode"
+          "currency"
+        ]
+      },
+      "businessProfileFormSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "email": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "email",
+          "address",
+          "city",
+          "state",
+          "description"
         ]
       },
       "businessSetupFormSchema": {
@@ -896,190 +1150,212 @@
         ],
         "additionalProperties": false
       },
-      "BusinessValidatorSchema": {
+      "businessSummaryRequestSchema": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 100
-          },
-          "slug": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "phone": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "address": {
-            "type": "string"
-          },
-          "city": {
-            "type": "string"
-          },
-          "state": {
-            "type": "string"
-          },
-          "country": {
-            "type": "string"
-          },
-          "logoUrl": {
-            "type": "string",
-            "format": "uri"
-          },
-          "currency": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 3,
-            "default": "USD"
-          },
-          "latitude": {
-            "type": "number",
-            "maximum": 90
-          },
-          "longitude": {
-            "type": "number",
-            "maximum": 180
-          },
-          "sells": {
-            "type": "string",
             "enum": [
-              "SERVICES",
-              "PRODUCTS",
-              "BOTH"
+              "business_summary"
             ]
           },
-          "offersDelivery": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/booleanField"
-              }
-            ]
+          "period": {
+            "$ref": "#/components/schemas/period"
           },
-          "deliveryFee": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/deliveryFeeField"
-              }
-            ]
-          },
-          "offersPickup": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/booleanField"
-              }
-            ]
-          },
-          "monoCode": {
-            "type": "string",
-            "minLength": 1
+          "byItem": {
+            "type": "boolean"
           }
         },
         "required": [
           "name",
-          "monoCode"
+          "period",
+          "byItem"
+        ],
+        "additionalProperties": false
+      },
+      "BusinessValidatorSchema": {
+        "type": "object"
+      },
+      "capabilityEntrySchema": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "additionalProperties": true
+          }
         ]
       },
-      "businessValidatorSchema": {
+      "capabilityUpdatedFactsSchema": {
         "type": "object",
         "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
-          },
-          "slug": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "phone": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "address": {
-            "type": "string"
-          },
-          "city": {
-            "type": "string"
-          },
-          "state": {
-            "type": "string"
-          },
-          "country": {
-            "type": "string"
-          },
-          "logoUrl": {
-            "type": "string",
-            "format": "uri"
-          },
-          "currency": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 3,
-            "default": "USD"
-          },
-          "latitude": {
-            "type": "number",
-            "maximum": 90
-          },
-          "longitude": {
-            "type": "number",
-            "maximum": 180
-          },
-          "sells": {
+          "kind": {
             "type": "string",
             "enum": [
-              "SERVICES",
-              "PRODUCTS",
-              "BOTH"
+              "capability.updated"
             ]
           },
-          "offersDelivery": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/booleanField"
-              }
-            ]
+          "accountId": {
+            "$ref": "#/components/schemas/nonEmptyString"
           },
-          "deliveryFee": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/deliveryFeeField"
-              }
-            ]
-          },
-          "offersPickup": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/booleanField"
-              }
-            ]
-          },
-          "monoCode": {
+          "capability": {
             "type": "string",
-            "minLength": 1
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
           }
         },
         "required": [
-          "name",
-          "monoCode"
+          "kind",
+          "accountId",
+          "capability",
+          "status",
+          "occurredAt"
+        ]
+      },
+      "capabilityUpdatedInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "capability.updated"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "capability": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "name": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "updated_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "capability",
+              "name",
+              "id",
+              "status",
+              "updated_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
+      },
+      "checkoutEventFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "checkout.completed",
+              "checkout.expired"
+            ]
+          },
+          "checkoutId": {
+            "type": "string",
+            "nullable": true
+          },
+          "chargeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/amountString"
+              }
+            ]
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "checkoutId",
+          "chargeId",
+          "reference",
+          "status",
+          "paymentStatus",
+          "currency",
+          "amount",
+          "occurredAt"
         ]
       },
       "checkoutFormSchema": {
@@ -1129,6 +1405,241 @@
         ],
         "additionalProperties": false
       },
+      "checkoutInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "checkout.completed",
+              "checkout.expired"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "checkout_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "charge_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "reference": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "payment_status": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "currency": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/nullableAmount"
+              },
+              "completed_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "expires_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "checkout_id",
+              "id",
+              "charge_id",
+              "reference",
+              "status",
+              "payment_status",
+              "currency",
+              "amount",
+              "completed_at",
+              "expires_at",
+              "created_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
+      },
+      "checkoutKindSchema": {
+        "type": "string",
+        "enum": [
+          "booking",
+          "order",
+          "invoice"
+        ]
+      },
+      "checkoutPricingSchema": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        },
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "additionalProperties": true
+      },
+      "checkoutSessionResponseSchema": {
+        "type": "object",
+        "properties": {
+          "checkout_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checkout_url": {
+            "$ref": "#/components/schemas/checkoutUrl"
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/checkoutPricingSchema"
+          },
+          "platform_fee": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        },
+        "required": [
+          "checkout_id",
+          "checkout_url",
+          "status",
+          "reference",
+          "pricing",
+          "expires_at"
+        ],
+        "additionalProperties": true
+      },
+      "checkoutUrl": {
+        "type": "string",
+        "format": "uri"
+      },
+      "clarificationStateSchema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          },
+          "originalRequest": {
+            "$ref": "#/components/schemas/draftRequestSchema"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/ownerEvidenceSchema"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "existingSelection": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ]
+          }
+        },
+        "required": [
+          "question",
+          "choices",
+          "originalRequest",
+          "evidence",
+          "createdAt"
+        ]
+      },
       "closureFormSchema": {
         "type": "object",
         "properties": {
@@ -1144,6 +1655,555 @@
         "required": [
           "date",
           "reason"
+        ],
+        "additionalProperties": false
+      },
+      "collectionIssueFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "collection.failed",
+              "collection.underpaid"
+            ]
+          },
+          "chargeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkoutId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/amountString"
+          },
+          "expectedAmount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/amountString"
+              }
+            ]
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "chargeId",
+          "checkoutId",
+          "reference",
+          "status",
+          "currency",
+          "amount",
+          "expectedAmount",
+          "occurredAt"
+        ]
+      },
+      "collectionIssueInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "collection.failed",
+              "collection.underpaid"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "charge_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "checkout_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "reference": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/nonEmptyString"
+              },
+              "currency": {
+                "$ref": "#/components/schemas/nonEmptyString"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/amountString"
+              },
+              "expected_amount": {
+                "$ref": "#/components/schemas/nullableAmount"
+              },
+              "paid_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "failed_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "charge_id",
+              "checkout_id",
+              "reference",
+              "status",
+              "currency",
+              "amount",
+              "expected_amount",
+              "paid_at",
+              "failed_at",
+              "created_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
+      },
+      "collectionSucceededFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "collection.succeeded"
+            ]
+          },
+          "chargeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkoutId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SUCCEEDED"
+            ]
+          },
+          "currency": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/amountString"
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "chargeId",
+          "checkoutId",
+          "reference",
+          "status",
+          "currency",
+          "amount",
+          "occurredAt"
+        ]
+      },
+      "collectionSucceededInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "collection.succeeded"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "charge_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "checkout_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "reference": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "SUCCEEDED"
+                ]
+              },
+              "currency": {
+                "$ref": "#/components/schemas/nonEmptyString"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/amountString"
+              },
+              "paid_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "charge_id",
+              "checkout_id",
+              "reference",
+              "status",
+              "currency",
+              "amount",
+              "paid_at",
+              "created_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
+      },
+      "connectUrl": {
+        "type": "string",
+        "format": "uri"
+      },
+      "createCustomerRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "create_customer"
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/nonblank"
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 255,
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "phone",
+          "email",
+          "address",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "createInvoiceRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "create_invoice"
+            ]
+          },
+          "customer": {
+            "$ref": "#/components/schemas/customerRef"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/line"
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "dueDate": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/dueDateSchema"
+              }
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "customer",
+          "lines",
+          "dueDate",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "createProductRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "create_product"
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/nonblank"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "price": {
+            "$ref": "#/components/schemas/priceEvidenceSchema"
+          },
+          "tracksStock": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/productOptionDraftSchema"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "description",
+          "price",
+          "tracksStock",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "createReceiptRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "create_receipt"
+            ]
+          },
+          "customer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/customerRef"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/line"
+            },
+            "minItems": 0,
+            "maxItems": 30
+          },
+          "amount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/priceEvidenceSchema"
+              }
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER"
+            ]
+          },
+          "fulfilment": {
+            "type": "string",
+            "enum": [
+              "PICKUP",
+              "DELIVERY"
+            ],
+            "nullable": true
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "maxLength": 500,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "customer",
+          "lines",
+          "amount",
+          "method",
+          "fulfilment",
+          "deliveryAddress",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "createServiceRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "create_service"
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/nonblank"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "price": {
+            "$ref": "#/components/schemas/priceEvidenceSchema"
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "bookingMode": {
+            "type": "string",
+            "enum": [
+              "SLOT",
+              "NIGHTLY",
+              "DAILY"
+            ]
+          },
+          "availableFrom": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "availableTo": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "checkInTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "checkOutTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "minUnits": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          },
+          "maxUnits": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "description",
+          "price",
+          "duration",
+          "bookingMode",
+          "availableFrom",
+          "availableTo",
+          "checkInTime",
+          "checkOutTime",
+          "minUnits",
+          "maxUnits"
         ],
         "additionalProperties": false
       },
@@ -1277,6 +2337,66 @@
           "size"
         ]
       },
+      "customerRef": {
+        "type": "object",
+        "discriminator": {
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "existing"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new"
+                ]
+              },
+              "name": {
+                "$ref": "#/components/schemas/nonblank"
+              },
+              "phone": {
+                "type": "string",
+                "maxLength": 50,
+                "nullable": true
+              },
+              "email": {
+                "type": "string",
+                "format": "email",
+                "maxLength": 255,
+                "nullable": true
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "phone",
+              "email"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "dayEntrySchema": {
         "type": "object",
         "properties": {
@@ -1310,6 +2430,172 @@
         "type": "number",
         "minimum": 0,
         "nullable": true
+      },
+      "disputeEventFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "dispute"
+            ]
+          },
+          "eventType": {
+            "type": "string",
+            "enum": [
+              "dispute.created",
+              "dispute.updated",
+              "dispute.won",
+              "dispute.lost",
+              "dispute.closed",
+              "dispute.alert.created"
+            ]
+          },
+          "disputeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "chargeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/amountString"
+              }
+            ]
+          },
+          "dueAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "eventType",
+          "disputeId",
+          "chargeId",
+          "reference",
+          "status",
+          "currency",
+          "amount",
+          "dueAt",
+          "occurredAt"
+        ]
+      },
+      "disputeInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "dispute.created",
+              "dispute.updated",
+              "dispute.won",
+              "dispute.lost",
+              "dispute.closed",
+              "dispute.alert.created"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "dispute_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "charge_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "reference": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "currency": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/nullableAmount"
+              },
+              "due_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "updated_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "dispute_id",
+              "id",
+              "charge_id",
+              "reference",
+              "status",
+              "currency",
+              "amount",
+              "due_at",
+              "created_at",
+              "updated_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
       },
       "documentFormSchema": {
         "type": "object",
@@ -1384,8 +2670,141 @@
         ],
         "additionalProperties": false
       },
+      "draftRequestSchema": {
+        "type": "object",
+        "discriminator": {
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/createInvoiceRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/createReceiptRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/recordInvoicePaymentRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/voidInvoiceRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/updateOrderRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/adjustStockRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/updateBookingRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/createProductRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/updateProductRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/createServiceRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/updateServiceRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/createCustomerRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/updateCustomerRequestSchema"
+          }
+        ]
+      },
+      "dueDateSchema": {
+        "type": "string",
+        "maxLength": 30
+      },
+      "findCustomersRequestSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "find_customers"
+            ]
+          },
+          "query": {
+            "$ref": "#/components/schemas/query"
+          }
+        },
+        "required": [
+          "name",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "findDocumentRequestSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "find_document"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "invoice",
+              "receipt",
+              "order"
+            ]
+          },
+          "number": {
+            "$ref": "#/components/schemas/query"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "getCustomerRequestSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "get_customer"
+            ]
+          },
+          "customerId": {
+            "$ref": "#/components/schemas/id"
+          }
+        },
+        "required": [
+          "name",
+          "customerId"
+        ],
+        "additionalProperties": false
+      },
       "id": {
         "type": "object"
+      },
+      "idempotencyKeyHeaderSchema": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "idParamSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/assistantConversationIdSchema"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
       },
       "invoiceItemValidatorSchema": {
         "type": "object",
@@ -1729,7 +3148,8 @@
           "discount",
           "total",
           "amountPaid"
-        ]
+        ],
+        "additionalProperties": false
       },
       "invoiceValidatorSchema": {
         "type": "object",
@@ -1818,7 +3238,66 @@
           "discount",
           "total",
           "amountPaid"
+        ],
+        "additionalProperties": false
+      },
+      "isoDate": {
+        "oneOf": [
+          {
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "type": "string",
+            "format": "date-time"
+          }
         ]
+      },
+      "line": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "service",
+              "product",
+              "custom"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "nullable": true
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/nonblank"
+              }
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "priceOverride": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/priceEvidenceSchema"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "quantity",
+          "priceOverride"
+        ],
+        "additionalProperties": false
       },
       "lineItemFormSchema": {
         "type": "object",
@@ -1872,6 +3351,67 @@
         ],
         "additionalProperties": false
       },
+      "listBookingsRequestSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "list_bookings"
+            ]
+          },
+          "from": {
+            "$ref": "#/components/schemas/isoDate"
+          },
+          "to": {
+            "$ref": "#/components/schemas/isoDate"
+          }
+        },
+        "required": [
+          "name",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "listItemsRequestSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "list_items"
+            ]
+          },
+          "query": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/query"
+              }
+            ]
+          },
+          "includeInactive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "query",
+          "includeInactive"
+        ],
+        "additionalProperties": false
+      },
+      "merchantStateSchema": {
+        "type": "string",
+        "enum": [
+          "NEW",
+          "VERIFYING",
+          "ACTION_REQUIRED",
+          "ACTIVE",
+          "RESTRICTED",
+          "CLOSED"
+        ]
+      },
       "MergeCustomerValidatorSchema": {
         "type": "object",
         "properties": {
@@ -1908,9 +3448,10 @@
         "type": "string",
         "minLength": 1
       },
-      "mongoIdValidator": {
+      "name": {
         "type": "string",
-        "pattern": "^[0-9a-fA-F]{24}$"
+        "minLength": 1,
+        "maxLength": 100
       },
       "nextAuthPathParamValidator": {
         "type": "object",
@@ -1926,7 +3467,44 @@
         },
         "required": [
           "nextauth"
-        ]
+        ],
+        "additionalProperties": false
+      },
+      "nonblank": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255
+      },
+      "nonEmptyString": {
+        "type": "string",
+        "minLength": 1
+      },
+      "nullableAmount": {
+        "type": "string",
+        "pattern": "^\\d+(?:\\.\\d{1,2})?$"
+      },
+      "nullableBoolean": {
+        "type": "boolean",
+        "nullable": true
+      },
+      "nullableId": {
+        "type": "string",
+        "nullable": true
+      },
+      "nullableString": {
+        "type": "string",
+        "nullable": true
+      },
+      "nullableTimestamp": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          {
+            "type": "number"
+          }
+        ],
+        "nullable": true
       },
       "OAuthAuthorizationQueryValidatorSchema": {
         "type": "object",
@@ -1934,7 +3512,8 @@
           "next": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "oauthAuthorizationQueryValidatorSchema": {
         "type": "object",
@@ -1942,7 +3521,8 @@
           "next": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "OAuthCallbackQueryValidatorSchema": {
         "type": "object",
@@ -1956,7 +3536,8 @@
           "error": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "oauthCallbackQueryValidatorSchema": {
         "type": "object",
@@ -1970,7 +3551,8 @@
           "error": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "optionalCuidValidator": {
         "type": "string",
@@ -2000,7 +3582,8 @@
           "name",
           "price",
           "stock"
-        ]
+        ],
+        "additionalProperties": false
       },
       "optionsFromFormSchema": {
         "oneOf": [
@@ -2072,6 +3655,21 @@
         ],
         "additionalProperties": false
       },
+      "ordersToSendRequestSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "orders_to_send"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
       "OverviewQuerySchema": {
         "type": "object",
         "properties": {
@@ -2106,13 +3704,409 @@
         },
         "additionalProperties": false
       },
+      "ownerEvidenceSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "recentOwnerTexts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "selectedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "recentOwnerTexts",
+          "selectedIds"
+        ]
+      },
+      "paginationMetaSchema": {
+        "type": "object",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "total_pages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": true
+      },
+      "parameters": {
+        "type": "string"
+      },
+      "pathSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "paymentEventFactsSchema": {
+        "type": "object",
+        "discriminator": {
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/accountUpdatedFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/capabilityUpdatedFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/checkoutEventFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/collectionSucceededFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/collectionIssueFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/payoutEventFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/refundEventFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/disputeEventFactsSchema"
+          },
+          {
+            "$ref": "#/components/schemas/reviewEventFactsSchema"
+          }
+        ]
+      },
       "paymentMethodValidatorSchema": {
         "type": "string",
         "enum": [
-          "STRIPE",
-          "PAYSTACK",
           "CASH",
           "BANK_TRANSFER"
+        ]
+      },
+      "paymentSetupSchema": {
+        "type": "object",
+        "discriminator": {
+          "propertyName": "action"
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "start"
+                ]
+              },
+              "entity": {
+                "type": "string",
+                "enum": [
+                  "individual",
+                  "company"
+                ]
+              },
+              "displayName": {
+                "$ref": "#/components/schemas/name"
+              },
+              "firstName": {
+                "$ref": "#/components/schemas/name"
+              },
+              "lastName": {
+                "$ref": "#/components/schemas/name"
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            "required": [
+              "action",
+              "entity",
+              "displayName",
+              "firstName",
+              "lastName",
+              "email"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "resume"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "refresh"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "dashboard"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "payoutDestinationListSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/payoutDestinationSchema"
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true
+          },
+          "total_pages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pagination": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/paginationMetaSchema"
+              }
+            ]
+          },
+          "meta": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/paginationMetaSchema"
+              }
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": true
+      },
+      "payoutDestinationSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "default_for_currency": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": true
+      },
+      "payoutEventFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "payout.paid",
+              "payout.failed"
+            ]
+          },
+          "payoutId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/amountString"
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "payoutId",
+          "reference",
+          "status",
+          "currency",
+          "amount",
+          "occurredAt"
+        ]
+      },
+      "payoutInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "payout.paid",
+              "payout.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "payout_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "reference": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/nonEmptyString"
+              },
+              "currency": {
+                "$ref": "#/components/schemas/nonEmptyString"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/amountString"
+              },
+              "paid_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "failed_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "payout_id",
+              "id",
+              "reference",
+              "status",
+              "currency",
+              "amount",
+              "paid_at",
+              "failed_at",
+              "created_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
+      },
+      "period": {
+        "type": "string",
+        "enum": [
+          "today",
+          "week",
+          "month"
         ]
       },
       "photoListFromFormSchema": {
@@ -2133,6 +4127,25 @@
           "type": "string",
           "minLength": 1
         }
+      },
+      "priceEvidenceSchema": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "quote",
+          "amountMinor"
+        ],
+        "additionalProperties": false
       },
       "productBaseSchema": {
         "type": "object",
@@ -2200,6 +4213,36 @@
           "price",
           "tracksStock",
           "options"
+        ],
+        "additionalProperties": false
+      },
+      "productOptionDraftSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
+          },
+          "price": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/priceEvidenceSchema"
+              }
+            ]
+          },
+          "stock": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/safeInteger"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "price",
+          "stock"
         ],
         "additionalProperties": false
       },
@@ -2326,7 +4369,10 @@
           "options"
         ]
       },
-      "publicBookingSchema": {
+      "PublicBookingValidatorSchema": {
+        "type": "object"
+      },
+      "publicBookingValidatorSchema": {
         "type": "object",
         "properties": {
           "serviceSlug": {
@@ -2371,7 +4417,9 @@
         ],
         "additionalProperties": false
       },
-      "publicId": {},
+      "publicId": {
+        "type": "object"
+      },
       "PublicOrderValidatorSchema": {
         "type": "object",
         "properties": {
@@ -2477,6 +4525,93 @@
           "clientPhone"
         ],
         "additionalProperties": false
+      },
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255
+      },
+      "querySchema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "page"
+        ]
+      },
+      "readPageSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "read_pages"
+            ]
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 3500
+            },
+            "minItems": 1,
+            "maxItems": 32
+          },
+          "next": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "kind",
+          "pages",
+          "next",
+          "createdAt"
+        ]
+      },
+      "readRequestSchema": {
+        "type": "object",
+        "discriminator": {
+          "propertyName": "name"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/findCustomersRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/getCustomerRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/listItemsRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/unpaidInvoicesRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/listBookingsRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/ordersToSendRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/businessSummaryRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/findDocumentRequestSchema"
+          },
+          {
+            "$ref": "#/components/schemas/shareLinkRequestSchema"
+          }
+        ]
       },
       "receiptItemValidatorSchema": {
         "type": "object",
@@ -2860,6 +4995,270 @@
           "amountPaid"
         ],
         "additionalProperties": false
+      },
+      "recordInvoicePaymentRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "record_invoice_payment"
+            ]
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "amount": {
+            "type": "object",
+            "properties": {
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "amountMinor": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "quote",
+              "amountMinor"
+            ],
+            "additionalProperties": false
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER"
+            ]
+          },
+          "createReceipt": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "invoiceId",
+          "amount",
+          "method",
+          "createReceipt"
+        ],
+        "additionalProperties": false
+      },
+      "refundEventFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "refund"
+            ]
+          },
+          "eventType": {
+            "type": "string",
+            "enum": [
+              "refund.created",
+              "refund.paid",
+              "refund.succeeded",
+              "refund.failed"
+            ]
+          },
+          "refundId": {
+            "type": "string",
+            "nullable": true
+          },
+          "chargeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/amountString"
+          },
+          "occurredAt": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "eventType",
+          "refundId",
+          "chargeId",
+          "reference",
+          "status",
+          "currency",
+          "amount",
+          "occurredAt"
+        ]
+      },
+      "refundInboundSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "account": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "created": {
+            "$ref": "#/components/schemas/nullableTimestamp"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "refund.created",
+              "refund.paid",
+              "refund.succeeded",
+              "refund.failed"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "refund_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "charge_id": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "reference": {
+                "$ref": "#/components/schemas/nullableId"
+              },
+              "status": {
+                "$ref": "#/components/schemas/nullableString"
+              },
+              "currency": {
+                "$ref": "#/components/schemas/nonEmptyString"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/amountString"
+              },
+              "created_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              },
+              "updated_at": {
+                "$ref": "#/components/schemas/nullableTimestamp"
+              }
+            },
+            "required": [
+              "refund_id",
+              "id",
+              "charge_id",
+              "reference",
+              "status",
+              "currency",
+              "amount",
+              "created_at",
+              "updated_at"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "created_at",
+          "created",
+          "type",
+          "data"
+        ]
+      },
+      "reviewEventFactsSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "review"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/nonEmptyString"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true
+          },
+          "eventType": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "issuePaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "reason",
+          "eventId",
+          "eventType",
+          "accountId",
+          "issuePaths"
+        ]
+      },
+      "routePathSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "safeInteger": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 2147483647
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "chargesEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "chargesEnabled"
+        ]
       },
       "serviceBaseSchema": {
         "type": "object",
@@ -3351,8 +5750,77 @@
           "maxUnits"
         ]
       },
+      "settingsSchema": {
+        "type": "object",
+        "properties": {
+          "OPENAI_API_KEY": {
+            "type": "string"
+          },
+          "OPENAI_ASSISTANT_MODEL": {
+            "type": "string",
+            "minLength": 1,
+            "default": "gpt-5.4-mini"
+          },
+          "OPENAI_TRANSCRIBE_MODEL": {
+            "type": "string",
+            "minLength": 1,
+            "default": "whisper-1"
+          },
+          "ASSISTANT_ENABLED": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "default": "true"
+          },
+          "ASSISTANT_DAILY_LIMIT": {
+            "default": 100,
+            "type": "integer",
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "OPENAI_ASSISTANT_MODEL",
+          "OPENAI_TRANSCRIBE_MODEL",
+          "ASSISTANT_ENABLED",
+          "ASSISTANT_DAILY_LIMIT"
+        ]
+      },
+      "SetupBody": {
+        "type": "object"
+      },
       "shape": {
         "type": "object"
+      },
+      "shareLinkRequestSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "share_link"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "service",
+              "product"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/id"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "id"
+        ],
+        "additionalProperties": false
       },
       "slug": {
         "type": "object"
@@ -3367,7 +5835,8 @@
         },
         "required": [
           "slug"
-        ]
+        ],
+        "additionalProperties": false
       },
       "StockAdjustValidatorSchema": {
         "type": "object",
@@ -3415,43 +5884,77 @@
         ],
         "additionalProperties": false
       },
-      "UpdateBookingValidatorSchema": {
+      "unpaidInvoicesRequestSchema": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "unpaid_invoices"
+            ]
+          },
+          "customerId": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/id"
+              }
+            ]
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "today",
+              "week",
+              "month",
+              "all"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "customerId",
+          "period"
+        ],
+        "additionalProperties": false
+      },
+      "updateBookingRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update_booking"
+            ]
+          },
+          "bookingId": {
+            "type": "string",
+            "minLength": 1
+          },
           "status": {
             "type": "string",
             "enum": [
-              "PENDING",
               "CONFIRMED",
-              "COMPLETED",
-              "CANCELLED"
-            ]
+              "CANCELLED",
+              "COMPLETED"
+            ],
+            "nullable": true
           },
           "startTime": {
-            "type": "object"
-          },
-          "endTime": {
-            "type": "object"
-          },
-          "clientName": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          },
-          "clientEmail": {
-            "type": "string",
-            "format": "email"
-          },
-          "clientPhone": {
-            "type": "string",
-            "maxLength": 20
-          },
-          "notes": {
-            "type": "string",
-            "maxLength": 1000
+            "format": "date-time",
+            "nullable": true
           }
         },
+        "required": [
+          "kind",
+          "bookingId",
+          "status",
+          "startTime"
+        ],
         "additionalProperties": false
+      },
+      "UpdateBookingValidatorSchema": {
+        "type": "object"
       },
       "updateBookingValidatorSchema": {
         "type": "object",
@@ -3492,11 +5995,71 @@
         "additionalProperties": false
       },
       "UpdateBusinessValidatorSchema": {
-        "type": "object",
-        "additionalProperties": false
+        "type": "object"
       },
       "updateBusinessValidatorSchema": {
         "type": "object",
+        "additionalProperties": false
+      },
+      "updateCustomerRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update_customer"
+            ]
+          },
+          "customerId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/nonblank"
+              }
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 50,
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 255,
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "kind",
+          "customerId",
+          "name",
+          "phone",
+          "email",
+          "address",
+          "notes",
+          "fields"
+        ],
         "additionalProperties": false
       },
       "UpdateCustomerValidatorSchema": {
@@ -3579,6 +6142,35 @@
             "type": "boolean"
           }
         },
+        "additionalProperties": false
+      },
+      "updateOrderRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update_order"
+            ]
+          },
+          "orderId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "orderId",
+          "status"
+        ],
         "additionalProperties": false
       },
       "UpdateOrderValidatorSchema": {
@@ -3665,6 +6257,111 @@
           }
         ]
       },
+      "updateProductOptionDraftSchema": {
+        "type": "object",
+        "properties": {
+          "optionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 255
+          },
+          "price": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/priceEvidenceSchema"
+              }
+            ]
+          },
+          "stock": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/safeInteger"
+              }
+            ]
+          }
+        },
+        "required": [
+          "optionId",
+          "name",
+          "price",
+          "stock"
+        ],
+        "additionalProperties": false
+      },
+      "updateProductRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update_product"
+            ]
+          },
+          "productId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/nonblank"
+              }
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "price": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/priceEvidenceSchema"
+              }
+            ]
+          },
+          "isActive": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "tracksStock": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/updateProductOptionDraftSchema"
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "kind",
+          "productId",
+          "name",
+          "description",
+          "price",
+          "isActive",
+          "tracksStock",
+          "options",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
       "UpdateProductValidatorSchema": {
         "type": "object",
         "properties": {
@@ -3713,12 +6410,146 @@
         "type": "object",
         "additionalProperties": false
       },
+      "updateServiceRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "update_service"
+            ]
+          },
+          "serviceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/nonblank"
+              }
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "price": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/priceEvidenceSchema"
+              }
+            ]
+          },
+          "isActive": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "duration": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "nullable": true
+          },
+          "bookingMode": {
+            "type": "string",
+            "enum": [
+              "SLOT",
+              "NIGHTLY",
+              "DAILY"
+            ],
+            "nullable": true
+          },
+          "availableFrom": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "availableTo": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "checkInTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "checkOutTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "nullable": true
+          },
+          "minUnits": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "nullable": true
+          },
+          "maxUnits": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90,
+            "nullable": true
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "kind",
+          "serviceId",
+          "name",
+          "description",
+          "price",
+          "isActive",
+          "duration",
+          "bookingMode",
+          "availableFrom",
+          "availableTo",
+          "checkInTime",
+          "checkOutTime",
+          "minUnits",
+          "maxUnits",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
       "UpdateServiceValidatorSchema": {
         "type": "object",
         "additionalProperties": false
       },
       "updateServiceValidatorSchema": {
         "type": "object",
+        "additionalProperties": false
+      },
+      "voidInvoiceRequestSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "void_invoice"
+            ]
+          },
+          "invoiceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cancelOrder": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "invoiceId",
+          "cancelOrder"
+        ],
         "additionalProperties": false
       }
     },
@@ -4227,6 +7058,118 @@
         }
       }
     },
+    "/assistant/messages": {
+      "post": {
+        "operationId": "post-assistant-messages",
+        "summary": "",
+        "description": "Sends one typed message or voice note to the authenticated business owner's web conversation.",
+        "tags": [
+          "Assistant"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/assistant/drafts/{id}/approve": {
+      "post": {
+        "operationId": "post-assistant-drafts-{id}-approve",
+        "summary": "",
+        "description": "Approves the exact stored draft for the authenticated owner's supplied web conversation.",
+        "tags": [
+          "Assistant"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "example": 123,
+            "description": "Path parameter: id"
+          }
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantDraftValidatorSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/assistant/drafts/{id}/change": {
+      "post": {
+        "operationId": "post-assistant-drafts-{id}-change",
+        "summary": "",
+        "description": "Marks this stored draft for editing and asks the authenticated owner what should change.",
+        "tags": [
+          "Assistant"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "number"
+            },
+            "example": 123,
+            "description": "Path parameter: id"
+          }
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantDraftValidatorSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
     "/atlas/geocode": {
       "get": {
         "operationId": "get-atlas-geocode",
@@ -4449,7 +7392,7 @@
     "/auth/{nextauth}": {
       "get": {
         "operationId": "get-auth-{nextauth}",
-        "summary": "",
+        "summary": "Auth.js's own catch-all handler. It is the one route exempt from",
         "description": "Handles NextAuth GET requests for session and provider auth routes.",
         "tags": [
           "Auth"
@@ -4755,109 +7698,7 @@
         "tags": [
           "Bookings"
         ],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "default": 1,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "size",
-            "required": false,
-            "schema": {
-              "default": 10,
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 255
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortBy",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "startTime",
-                "createdAt",
-                "updatedAt",
-                "status"
-              ],
-              "default": "createdAt"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortOrder",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ],
-              "default": "desc"
-            }
-          },
-          {
-            "in": "query",
-            "name": "all",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "isOg",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "isMomentOg",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "PENDING",
-                "CONFIRMED",
-                "COMPLETED",
-                "CANCELLED"
-              ]
-            }
-          },
-          {
-            "in": "query",
-            "name": "serviceId",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "security": [
           {
             "BearerAuth": []
@@ -4875,7 +7716,7 @@
       "post": {
         "operationId": "post-bookings",
         "summary": "",
-        "description": "Creates a new booking for a service and initializes a Paystack",
+        "description": "Creates a new booking for a service owned by the authenticated",
         "tags": [
           "Bookings"
         ],
@@ -4889,7 +7730,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/bookingValidatorSchema"
+                "$ref": "#/components/schemas/BookingValidatorSchema"
               }
             }
           }
@@ -5069,7 +7910,7 @@
       "delete": {
         "operationId": "delete-business",
         "summary": "",
-        "description": "Deletes the business for the authenticated user.",
+        "description": "Deletes an unused business for the authenticated user.",
         "tags": [
           "Business"
         ],
@@ -5227,7 +8068,31 @@
       "get": {
         "operationId": "get-business-mono-url",
         "summary": "",
-        "description": "Returns the Mono Connect public key so the client can initialise",
+        "description": "Retired legacy Mono Connect URL endpoint. Replaced by Bachs",
+        "tags": [
+          "Business"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "none": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/business/payments": {
+      "get": {
+        "operationId": "get-business-payments",
+        "summary": "",
+        "description": "Returns the authenticated owner's current Bachs Connect payment",
         "tags": [
           "Business"
         ],
@@ -5237,6 +8102,37 @@
             "BearerAuth": []
           }
         ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-business-payments",
+        "summary": "",
+        "description": "Runs an owner payment setup action (`start`, `resume`, `refresh`,",
+        "tags": [
+          "Business"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupBody"
+              }
+            }
+          }
+        },
         "responses": {
           "400": {
             "$ref": "#/components/responses/400"
@@ -5348,6 +8244,30 @@
         "operationId": "get-cron-booking-reminders",
         "summary": "",
         "description": "Dispatches the 24-hours-ahead reminder email for CONFIRMED",
+        "tags": [
+          "Cron"
+        ],
+        "parameters": [],
+        "security": [
+          {
+            "none — Authorization: Bearer <CRON_SECRET>": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
+    "/cron/payments": {
+      "post": {
+        "operationId": "post-cron-payments",
+        "summary": "",
+        "description": "Recovers due Bachs payment events and retries post-payment side",
         "tags": [
           "Cron"
         ],
@@ -6363,828 +9283,28 @@
       "post": {
         "operationId": "post-public-bookings",
         "summary": "",
-        "description": "Public (unauthenticated) booking creation + Paystack payment init.",
+        "description": "Public (unauthenticated) booking creation + Bachs checkout start.",
         "tags": [
           "Public"
         ],
         "parameters": [],
+        "security": [
+          {
+            "none": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicBookingValidatorSchema"
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message"
-                  ]
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "paymentUrl": {
-                          "type": "object"
-                        },
-                        "paymentReference": {
-                          "type": "object"
-                        },
-                        "status": {
-                          "oneOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "PENDING"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "CONFIRMED"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "COMPLETED"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "CANCELLED"
-                              ]
-                            }
-                          ]
-                        },
-                        "startTime": {
-                          "type": "object",
-                          "properties": {
-                            "toString": {
-                              "type": "object"
-                            },
-                            "toDateString": {
-                              "type": "object"
-                            },
-                            "toTimeString": {
-                              "type": "object"
-                            },
-                            "toLocaleString": {
-                              "type": "object"
-                            },
-                            "toLocaleDateString": {
-                              "type": "object"
-                            },
-                            "toLocaleTimeString": {
-                              "type": "object"
-                            },
-                            "valueOf": {
-                              "type": "object"
-                            },
-                            "getTime": {
-                              "type": "object"
-                            },
-                            "getFullYear": {
-                              "type": "object"
-                            },
-                            "getUTCFullYear": {
-                              "type": "object"
-                            },
-                            "getMonth": {
-                              "type": "object"
-                            },
-                            "getUTCMonth": {
-                              "type": "object"
-                            },
-                            "getDate": {
-                              "type": "object"
-                            },
-                            "getUTCDate": {
-                              "type": "object"
-                            },
-                            "getDay": {
-                              "type": "object"
-                            },
-                            "getUTCDay": {
-                              "type": "object"
-                            },
-                            "getHours": {
-                              "type": "object"
-                            },
-                            "getUTCHours": {
-                              "type": "object"
-                            },
-                            "getMinutes": {
-                              "type": "object"
-                            },
-                            "getUTCMinutes": {
-                              "type": "object"
-                            },
-                            "getSeconds": {
-                              "type": "object"
-                            },
-                            "getUTCSeconds": {
-                              "type": "object"
-                            },
-                            "getMilliseconds": {
-                              "type": "object"
-                            },
-                            "getUTCMilliseconds": {
-                              "type": "object"
-                            },
-                            "getTimezoneOffset": {
-                              "type": "object"
-                            },
-                            "setTime": {
-                              "type": "object"
-                            },
-                            "setMilliseconds": {
-                              "type": "object"
-                            },
-                            "setUTCMilliseconds": {
-                              "type": "object"
-                            },
-                            "setSeconds": {
-                              "type": "object"
-                            },
-                            "setUTCSeconds": {
-                              "type": "object"
-                            },
-                            "setMinutes": {
-                              "type": "object"
-                            },
-                            "setUTCMinutes": {
-                              "type": "object"
-                            },
-                            "setHours": {
-                              "type": "object"
-                            },
-                            "setUTCHours": {
-                              "type": "object"
-                            },
-                            "setDate": {
-                              "type": "object"
-                            },
-                            "setUTCDate": {
-                              "type": "object"
-                            },
-                            "setMonth": {
-                              "type": "object"
-                            },
-                            "setUTCMonth": {
-                              "type": "object"
-                            },
-                            "setFullYear": {
-                              "type": "object"
-                            },
-                            "setUTCFullYear": {
-                              "type": "object"
-                            },
-                            "toUTCString": {
-                              "type": "object"
-                            },
-                            "toISOString": {
-                              "type": "object"
-                            },
-                            "toJSON": {
-                              "type": "object"
-                            },
-                            "__@toPrimitive@1765": {
-                              "type": "object"
-                            }
-                          },
-                          "required": [
-                            "toString",
-                            "toDateString",
-                            "toTimeString",
-                            "toLocaleString",
-                            "toLocaleDateString",
-                            "toLocaleTimeString",
-                            "valueOf",
-                            "getTime",
-                            "getFullYear",
-                            "getUTCFullYear",
-                            "getMonth",
-                            "getUTCMonth",
-                            "getDate",
-                            "getUTCDate",
-                            "getDay",
-                            "getUTCDay",
-                            "getHours",
-                            "getUTCHours",
-                            "getMinutes",
-                            "getUTCMinutes",
-                            "getSeconds",
-                            "getUTCSeconds",
-                            "getMilliseconds",
-                            "getUTCMilliseconds",
-                            "getTimezoneOffset",
-                            "setTime",
-                            "setMilliseconds",
-                            "setUTCMilliseconds",
-                            "setSeconds",
-                            "setUTCSeconds",
-                            "setMinutes",
-                            "setUTCMinutes",
-                            "setHours",
-                            "setUTCHours",
-                            "setDate",
-                            "setUTCDate",
-                            "setMonth",
-                            "setUTCMonth",
-                            "setFullYear",
-                            "setUTCFullYear",
-                            "toUTCString",
-                            "toISOString",
-                            "toJSON",
-                            "__@toPrimitive@1765"
-                          ]
-                        },
-                        "endTime": {
-                          "type": "object"
-                        },
-                        "units": {
-                          "type": "object"
-                        },
-                        "clientName": {
-                          "type": "object"
-                        },
-                        "clientEmail": {
-                          "type": "object",
-                          "nullable": true
-                        },
-                        "clientPhone": {
-                          "type": "object"
-                        },
-                        "notes": {
-                          "type": "object"
-                        },
-                        "id": {
-                          "type": "object"
-                        },
-                        "slug": {
-                          "type": "object"
-                        },
-                        "publicId": {
-                          "type": "object"
-                        },
-                        "businessId": {
-                          "type": "object"
-                        },
-                        "serviceId": {
-                          "type": "object"
-                        },
-                        "customerId": {
-                          "type": "object"
-                        },
-                        "clientLat": {
-                          "type": "object",
-                          "properties": {
-                            "d": {
-                              "type": "array",
-                              "items": {
-                                "type": "object"
-                              }
-                            },
-                            "e": {
-                              "type": "object"
-                            },
-                            "s": {
-                              "type": "object"
-                            },
-                            "absoluteValue": {
-                              "type": "object"
-                            },
-                            "abs": {
-                              "type": "object"
-                            },
-                            "ceil": {
-                              "type": "object"
-                            },
-                            "clampedTo": {
-                              "type": "object"
-                            },
-                            "clamp": {
-                              "type": "object"
-                            },
-                            "comparedTo": {
-                              "type": "object"
-                            },
-                            "cmp": {
-                              "type": "object"
-                            },
-                            "cosine": {
-                              "type": "object"
-                            },
-                            "cos": {
-                              "type": "object"
-                            },
-                            "cubeRoot": {
-                              "type": "object"
-                            },
-                            "cbrt": {
-                              "type": "object"
-                            },
-                            "decimalPlaces": {
-                              "type": "object"
-                            },
-                            "dp": {
-                              "type": "object"
-                            },
-                            "dividedBy": {
-                              "type": "object"
-                            },
-                            "div": {
-                              "type": "object"
-                            },
-                            "dividedToIntegerBy": {
-                              "type": "object"
-                            },
-                            "divToInt": {
-                              "type": "object"
-                            },
-                            "equals": {
-                              "type": "object"
-                            },
-                            "eq": {
-                              "type": "object"
-                            },
-                            "floor": {
-                              "type": "object"
-                            },
-                            "greaterThan": {
-                              "type": "object"
-                            },
-                            "gt": {
-                              "type": "object"
-                            },
-                            "greaterThanOrEqualTo": {
-                              "type": "object"
-                            },
-                            "gte": {
-                              "type": "object"
-                            },
-                            "hyperbolicCosine": {
-                              "type": "object"
-                            },
-                            "cosh": {
-                              "type": "object"
-                            },
-                            "hyperbolicSine": {
-                              "type": "object"
-                            },
-                            "sinh": {
-                              "type": "object"
-                            },
-                            "hyperbolicTangent": {
-                              "type": "object"
-                            },
-                            "tanh": {
-                              "type": "object"
-                            },
-                            "inverseCosine": {
-                              "type": "object"
-                            },
-                            "acos": {
-                              "type": "object"
-                            },
-                            "inverseHyperbolicCosine": {
-                              "type": "object"
-                            },
-                            "acosh": {
-                              "type": "object"
-                            },
-                            "inverseHyperbolicSine": {
-                              "type": "object"
-                            },
-                            "asinh": {
-                              "type": "object"
-                            },
-                            "inverseHyperbolicTangent": {
-                              "type": "object"
-                            },
-                            "atanh": {
-                              "type": "object"
-                            },
-                            "inverseSine": {
-                              "type": "object"
-                            },
-                            "asin": {
-                              "type": "object"
-                            },
-                            "inverseTangent": {
-                              "type": "object"
-                            },
-                            "atan": {
-                              "type": "object"
-                            },
-                            "isFinite": {
-                              "type": "object"
-                            },
-                            "isInteger": {
-                              "type": "object"
-                            },
-                            "isInt": {
-                              "type": "object"
-                            },
-                            "isNaN": {
-                              "type": "object"
-                            },
-                            "isNegative": {
-                              "type": "object"
-                            },
-                            "isNeg": {
-                              "type": "object"
-                            },
-                            "isPositive": {
-                              "type": "object"
-                            },
-                            "isPos": {
-                              "type": "object"
-                            },
-                            "isZero": {
-                              "type": "object"
-                            },
-                            "lessThan": {
-                              "type": "object"
-                            },
-                            "lt": {
-                              "type": "object"
-                            },
-                            "lessThanOrEqualTo": {
-                              "type": "object"
-                            },
-                            "lte": {
-                              "type": "object"
-                            },
-                            "logarithm": {
-                              "type": "object"
-                            },
-                            "log": {
-                              "type": "object"
-                            },
-                            "minus": {
-                              "type": "object"
-                            },
-                            "sub": {
-                              "type": "object"
-                            },
-                            "modulo": {
-                              "type": "object"
-                            },
-                            "mod": {
-                              "type": "object"
-                            },
-                            "naturalExponential": {
-                              "type": "object"
-                            },
-                            "exp": {
-                              "type": "object"
-                            },
-                            "naturalLogarithm": {
-                              "type": "object"
-                            },
-                            "ln": {
-                              "type": "object"
-                            },
-                            "negated": {
-                              "type": "object"
-                            },
-                            "neg": {
-                              "type": "object"
-                            },
-                            "plus": {
-                              "type": "object"
-                            },
-                            "add": {
-                              "type": "object"
-                            },
-                            "precision": {
-                              "type": "object"
-                            },
-                            "sd": {
-                              "type": "object"
-                            },
-                            "round": {
-                              "type": "object"
-                            },
-                            "sine": {
-                              "type": "object"
-                            },
-                            "sin": {
-                              "type": "object"
-                            },
-                            "squareRoot": {
-                              "type": "object"
-                            },
-                            "sqrt": {
-                              "type": "object"
-                            },
-                            "tangent": {
-                              "type": "object"
-                            },
-                            "tan": {
-                              "type": "object"
-                            },
-                            "times": {
-                              "type": "object"
-                            },
-                            "mul": {
-                              "type": "object"
-                            },
-                            "toBinary": {
-                              "type": "object"
-                            },
-                            "toDecimalPlaces": {
-                              "type": "object"
-                            },
-                            "toDP": {
-                              "type": "object"
-                            },
-                            "toExponential": {
-                              "type": "object"
-                            },
-                            "toFixed": {
-                              "type": "object"
-                            },
-                            "toFraction": {
-                              "type": "object"
-                            },
-                            "toHexadecimal": {
-                              "type": "object"
-                            },
-                            "toHex": {
-                              "type": "object"
-                            },
-                            "toJSON": {
-                              "type": "object"
-                            },
-                            "toNearest": {
-                              "type": "object"
-                            },
-                            "toNumber": {
-                              "type": "object"
-                            },
-                            "toOctal": {
-                              "type": "object"
-                            },
-                            "toPower": {
-                              "type": "object"
-                            },
-                            "pow": {
-                              "type": "object"
-                            },
-                            "toPrecision": {
-                              "type": "object"
-                            },
-                            "toSignificantDigits": {
-                              "type": "object"
-                            },
-                            "toSD": {
-                              "type": "object"
-                            },
-                            "toString": {
-                              "type": "object"
-                            },
-                            "truncated": {
-                              "type": "object"
-                            },
-                            "trunc": {
-                              "type": "object"
-                            },
-                            "valueOf": {
-                              "type": "object"
-                            }
-                          },
-                          "required": [
-                            "d",
-                            "e",
-                            "s",
-                            "absoluteValue",
-                            "abs",
-                            "ceil",
-                            "clampedTo",
-                            "clamp",
-                            "comparedTo",
-                            "cmp",
-                            "cosine",
-                            "cos",
-                            "cubeRoot",
-                            "cbrt",
-                            "decimalPlaces",
-                            "dp",
-                            "dividedBy",
-                            "div",
-                            "dividedToIntegerBy",
-                            "divToInt",
-                            "equals",
-                            "eq",
-                            "floor",
-                            "greaterThan",
-                            "gt",
-                            "greaterThanOrEqualTo",
-                            "gte",
-                            "hyperbolicCosine",
-                            "cosh",
-                            "hyperbolicSine",
-                            "sinh",
-                            "hyperbolicTangent",
-                            "tanh",
-                            "inverseCosine",
-                            "acos",
-                            "inverseHyperbolicCosine",
-                            "acosh",
-                            "inverseHyperbolicSine",
-                            "asinh",
-                            "inverseHyperbolicTangent",
-                            "atanh",
-                            "inverseSine",
-                            "asin",
-                            "inverseTangent",
-                            "atan",
-                            "isFinite",
-                            "isInteger",
-                            "isInt",
-                            "isNaN",
-                            "isNegative",
-                            "isNeg",
-                            "isPositive",
-                            "isPos",
-                            "isZero",
-                            "lessThan",
-                            "lt",
-                            "lessThanOrEqualTo",
-                            "lte",
-                            "logarithm",
-                            "log",
-                            "minus",
-                            "sub",
-                            "modulo",
-                            "mod",
-                            "naturalExponential",
-                            "exp",
-                            "naturalLogarithm",
-                            "ln",
-                            "negated",
-                            "neg",
-                            "plus",
-                            "add",
-                            "precision",
-                            "sd",
-                            "round",
-                            "sine",
-                            "sin",
-                            "squareRoot",
-                            "sqrt",
-                            "tangent",
-                            "tan",
-                            "times",
-                            "mul",
-                            "toBinary",
-                            "toDecimalPlaces",
-                            "toDP",
-                            "toExponential",
-                            "toFixed",
-                            "toFraction",
-                            "toHexadecimal",
-                            "toHex",
-                            "toJSON",
-                            "toNearest",
-                            "toNumber",
-                            "toOctal",
-                            "toPower",
-                            "pow",
-                            "toPrecision",
-                            "toSignificantDigits",
-                            "toSD",
-                            "toString",
-                            "truncated",
-                            "trunc",
-                            "valueOf"
-                          ],
-                          "nullable": true
-                        },
-                        "clientLong": {
-                          "type": "object"
-                        },
-                        "distanceKm": {
-                          "type": "object"
-                        },
-                        "durationMin": {
-                          "type": "object",
-                          "nullable": true
-                        },
-                        "routePolyline": {
-                          "type": "object"
-                        },
-                        "reminderSentAt": {
-                          "type": "object",
-                          "nullable": true
-                        },
-                        "googleEventId": {
-                          "type": "object"
-                        },
-                        "amount": {
-                          "type": "object"
-                        },
-                        "holdExpiresAt": {
-                          "type": "object"
-                        },
-                        "createdAt": {
-                          "type": "object"
-                        },
-                        "updatedAt": {
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "paymentUrl",
-                        "paymentReference",
-                        "status",
-                        "startTime",
-                        "endTime",
-                        "units",
-                        "clientName",
-                        "clientEmail",
-                        "clientPhone",
-                        "notes",
-                        "id",
-                        "slug",
-                        "publicId",
-                        "businessId",
-                        "serviceId",
-                        "customerId",
-                        "clientLat",
-                        "clientLong",
-                        "distanceKm",
-                        "durationMin",
-                        "routePolyline",
-                        "reminderSentAt",
-                        "googleEventId",
-                        "amount",
-                        "holdExpiresAt",
-                        "createdAt",
-                        "updatedAt"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/400"
-          },
-          "422": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message"
-                  ]
-                }
-              }
-            }
           },
           "500": {
             "$ref": "#/components/responses/500"
@@ -7196,7 +9316,7 @@
       "post": {
         "operationId": "post-public-orders",
         "summary": "",
-        "description": "Public (unauthenticated) product checkout + Paystack payment",
+        "description": "Public (unauthenticated) product checkout + Bachs checkout",
         "tags": [
           "Public"
         ],
@@ -7230,185 +9350,60 @@
         ],
         "parameters": [
           {
-            "name": "slug",
-            "in": "path",
-            "required": true,
+            "in": "query",
+            "name": "date",
+            "required": false,
             "schema": {
-              "type": "string"
-            },
-            "example": "slug",
-            "description": "Path parameter: slug"
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "units",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "none": []
           }
         ],
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "slug": {
-                          "type": "object"
-                        },
-                        "name": {
-                          "type": "object"
-                        },
-                        "description": {
-                          "type": "object",
-                          "nullable": true
-                        },
-                        "image": {
-                          "type": "object"
-                        },
-                        "price": {
-                          "type": "object"
-                        },
-                        "duration": {
-                          "type": "object"
-                        },
-                        "currency": {
-                          "type": "object"
-                        },
-                        "businessName": {
-                          "type": "object"
-                        },
-                        "bookingMode": {
-                          "oneOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "SLOT"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "NIGHTLY"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "DAILY"
-                              ]
-                            }
-                          ]
-                        },
-                        "checkInTime": {
-                          "type": "object"
-                        },
-                        "checkOutTime": {
-                          "type": "object"
-                        },
-                        "minUnits": {
-                          "type": "object"
-                        },
-                        "maxUnits": {
-                          "type": "object"
-                        },
-                        "slots": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "startTime": {
-                                "type": "object"
-                              },
-                              "endTime": {
-                                "type": "object"
-                              },
-                              "isAvailable": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "startTime",
-                              "endTime",
-                              "isAvailable"
-                            ]
-                          }
-                        },
-                        "nights": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "date": {
-                                "type": "object"
-                              },
-                              "isAvailable": {
-                                "type": "object"
-                              }
-                            },
-                            "required": [
-                              "date",
-                              "isAvailable"
-                            ]
-                          }
-                        }
-                      },
-                      "required": [
-                        "slug",
-                        "name",
-                        "description",
-                        "image",
-                        "price",
-                        "duration",
-                        "currency",
-                        "businessName",
-                        "bookingMode",
-                        "checkInTime",
-                        "checkOutTime",
-                        "minUnits",
-                        "maxUnits",
-                        "slots",
-                        "nights"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ]
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/400"
-          },
-          "404": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number"
-                    },
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message"
-                  ]
-                }
-              }
-            }
           },
           "500": {
             "$ref": "#/components/responses/500"
@@ -8051,6 +10046,25 @@
         }
       }
     },
+    "/webhooks/bachs": {
+      "post": {
+        "operationId": "post-webhooks-bachs",
+        "summary": "Inbound Bachs Connect V2 webhook receiver.",
+        "description": "",
+        "tags": [
+          "Webhooks"
+        ],
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/400"
+          },
+          "500": {
+            "$ref": "#/components/responses/500"
+          }
+        }
+      }
+    },
     "/webhooks/instagram": {
       "get": {
         "operationId": "get-webhooks-instagram",
@@ -8078,44 +10092,8 @@
         ],
         "parameters": [],
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/400"
-          },
-          "403": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
           },
           "500": {
             "$ref": "#/components/responses/500"
@@ -8131,57 +10109,8 @@
         "tags": [
           "Webhooks"
         ],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "reference",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example"
-          },
-          {
-            "in": "query",
-            "name": "trxref",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example"
-          },
-          {
-            "in": "query",
-            "name": "b",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example"
-          },
-          {
-            "in": "query",
-            "name": "o",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example"
-          },
-          {
-            "in": "query",
-            "name": "i",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example"
-          }
-        ],
+        "parameters": [],
         "responses": {
-          "302": {
-            "description": "Successful response"
-          },
           "400": {
             "$ref": "#/components/responses/400"
           },
@@ -8199,44 +10128,8 @@
         ],
         "parameters": [],
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/400"
-          },
-          "401": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
           },
           "500": {
             "$ref": "#/components/responses/500"
@@ -8252,88 +10145,10 @@
         "tags": [
           "Webhooks"
         ],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "debug",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example"
-          },
-          {
-            "in": "query",
-            "name": "token",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "example": "example"
-          }
-        ],
+        "parameters": [],
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "logs": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string"
-                          },
-                          "timestamp": {
-                            "type": "object"
-                          },
-                          "type": {
-                            "type": "object"
-                          },
-                          "data": {
-                            "type": "object"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "timestamp",
-                          "type",
-                          "data"
-                        ]
-                      }
-                    }
-                  },
-                  "required": [
-                    "logs"
-                  ]
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/400"
-          },
-          "401": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
           },
           "500": {
             "$ref": "#/components/responses/500"
@@ -8349,44 +10164,8 @@
         ],
         "parameters": [],
         "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "status"
-                  ]
-                }
-              }
-            }
-          },
           "400": {
             "$ref": "#/components/responses/400"
-          },
-          "403": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
           },
           "500": {
             "$ref": "#/components/responses/500"
@@ -8398,6 +10177,9 @@
   "tags": [
     {
       "name": "Admin"
+    },
+    {
+      "name": "Assistant"
     },
     {
       "name": "Atlas"

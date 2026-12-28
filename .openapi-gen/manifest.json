@@ -1,20 +1,20 @@
 {
-  "configPath": "/Users/jefedcreator/Documents/Development/interacti/sara/next.openapi.json",
-  "outputFile": "/Users/jefedcreator/Documents/Development/interacti/sara/public/openapi.json",
+  "configPath": "/Users/jefedcreator/Documents/Development/interacti/sara/.worktrees/feat-bachs-payments/next.openapi.json",
+  "outputFile": "/Users/jefedcreator/Documents/Development/interacti/sara/.worktrees/feat-bachs-payments/public/openapi.json",
   "diagnostics": [
     {
-      "code": "response-inference-unresolved",
+      "code": "missing-path-params-type",
       "severity": "warning",
-      "message": "Could not fully infer a response schema from a return statement. Add an explicit @response tag to make the output deterministic.",
-      "filePath": "/Users/jefedcreator/Documents/Development/interacti/sara/src/app/api/og/[card]/route.tsx",
-      "routePath": "/og/{card}"
+      "message": "Route /assistant/drafts/{id}/approve contains path parameters id but no @pathParams type is defined.",
+      "filePath": "src/app/api/assistant/drafts/[id]/approve/route.ts",
+      "routePath": "/assistant/drafts/{id}/approve"
     },
     {
-      "code": "response-inference-unresolved",
+      "code": "missing-path-params-type",
       "severity": "warning",
-      "message": "Could not fully infer a response schema from a return statement. Add an explicit @response tag to make the output deterministic.",
-      "filePath": "/Users/jefedcreator/Documents/Development/interacti/sara/src/app/api/og/[card]/route.tsx",
-      "routePath": "/og/{card}"
+      "message": "Route /assistant/drafts/{id}/change contains path parameters id but no @pathParams type is defined.",
+      "filePath": "src/app/api/assistant/drafts/[id]/change/route.ts",
+      "routePath": "/assistant/drafts/{id}/change"
     },
     {
       "code": "missing-path-params-type",
@@ -24,74 +24,39 @@
       "routePath": "/og/{card}"
     },
     {
-      "code": "response-inference-unresolved",
-      "severity": "warning",
-      "message": "Could not fully infer a response schema from a return statement. Add an explicit @response tag to make the output deterministic.",
-      "filePath": "/Users/jefedcreator/Documents/Development/interacti/sara/src/app/api/public/services/[slug]/route.ts",
-      "routePath": "/public/services/{slug}"
-    },
-    {
-      "code": "response-inference-unresolved",
-      "severity": "warning",
-      "message": "Could not fully infer a response schema from a return statement. Add an explicit @response tag to make the output deterministic.",
-      "filePath": "/Users/jefedcreator/Documents/Development/interacti/sara/src/app/api/public/services/[slug]/route.ts",
-      "routePath": "/public/services/{slug}"
-    },
-    {
-      "code": "response-inference-unresolved",
-      "severity": "warning",
-      "message": "Could not fully infer a response schema from a return statement. Add an explicit @response tag to make the output deterministic.",
-      "filePath": "/Users/jefedcreator/Documents/Development/interacti/sara/src/app/api/public/services/[slug]/route.ts",
-      "routePath": "/public/services/{slug}"
-    },
-    {
-      "code": "response-inference-unresolved",
-      "severity": "warning",
-      "message": "Could not fully infer a response schema from a return statement. Add an explicit @response tag to make the output deterministic.",
-      "filePath": "/Users/jefedcreator/Documents/Development/interacti/sara/src/app/api/public/services/[slug]/route.ts",
-      "routePath": "/public/services/{slug}"
-    },
-    {
       "code": "missing-path-params-type",
       "severity": "warning",
       "message": "Route /public/services/{slug} contains path parameters slug but no @pathParams type is defined.",
       "filePath": "src/app/api/public/services/[slug]/route.ts",
       "routePath": "/public/services/{slug}"
-    },
-    {
-      "code": "response-inference-unresolved",
-      "severity": "warning",
-      "message": "Could not fully infer a response schema from a return statement. Add an explicit @response tag to make the output deterministic.",
-      "filePath": "/Users/jefedcreator/Documents/Development/interacti/sara/src/app/api/webhooks/whatsapp/route.ts",
-      "routePath": "/webhooks/whatsapp"
     }
   ],
   "performance": {
-    "prepareTemplateMs": 0.1845210000001316,
-    "loadCustomFragmentsMs": 0.0009179999997286359,
-    "prepareDocumentMs": 0.18543899999986024,
-    "scanRouteFilesMs": 27.55744700000014,
-    "deriveRoutePathMs": 1.0055610000063098,
-    "filterRouteCandidatesMs": 0.11379700000134108,
-    "sourcePrecheckMs": 13.506072999989556,
-    "readRouteFilesMs": 10.895639000006668,
-    "parseRouteFilesMs": 227.2168110000148,
-    "analyzeRouteFilesMs": 219.24388000000272,
-    "typescriptResponseInferenceMs": 22853.679289000007,
-    "processRouteFilesMs": 23303.205921999986,
-    "registerRouteMs": 15262.104749999966,
-    "getSchemaContentMs": 15227.64634699998,
-    "createRequestParamsMs": 15.179455999989841,
+    "prepareTemplateMs": 0.17322599999999966,
+    "loadCustomFragmentsMs": 0.0010419999999840002,
+    "prepareDocumentMs": 0.17426799999998366,
+    "scanRouteFilesMs": 9.110463999999979,
+    "deriveRoutePathMs": 1.074636000000055,
+    "filterRouteCandidatesMs": 0.09342300000344039,
+    "sourcePrecheckMs": 6.176870999998414,
+    "readRouteFilesMs": 5.487300999993636,
+    "parseRouteFilesMs": 36.60668200000191,
+    "analyzeRouteFilesMs": 73.28754800000081,
+    "typescriptResponseInferenceMs": 0,
+    "processRouteFilesMs": 110.50885999999491,
+    "registerRouteMs": 8626.693707000015,
+    "getSchemaContentMs": 8616.285123000003,
+    "createRequestParamsMs": 2.271082999995997,
     "createRequestBodyMs": 0,
-    "processResponsesMs": 6.808273000030567,
+    "processResponsesMs": 2.9536179999877277,
     "createResponseSchemaMs": 0,
-    "buildOperationsMs": 15262.292071999975,
-    "sortAndMergePathsMs": 19.60703199999989,
-    "buildPathsMs": 19.60703199999989,
-    "defaultComponentsAndErrorsMs": 0.36261799999920186,
-    "mergeSchemasMs": 15.18083199999819,
-    "finalizeDocumentMs": 56.30835400000069,
-    "totalMs": 38701.153128000005,
-    "scanRoutesMs": 38593.05544099996
+    "buildOperationsMs": 8626.907620999995,
+    "sortAndMergePathsMs": 2.8632159999997384,
+    "buildPathsMs": 2.8632159999997384,
+    "defaultComponentsAndErrorsMs": 0.34136299999954645,
+    "mergeSchemasMs": 9.744122000000061,
+    "finalizeDocumentMs": 50.80791000000136,
+    "totalMs": 8819.340775,
+    "scanRoutesMs": 8746.52694499999
   }
 }

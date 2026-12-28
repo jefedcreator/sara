@@ -52,14 +52,15 @@ ENV NODE_ENV=production
 RUN addgroup -g 1001 -S nodejs && adduser -S nextjs -u 1001
 
 COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
+COPY --from=build --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=build --chown=nextjs:nodejs /app/.next ./.next
-COPY --from=build --chown=nextjs:nodejs /app/generated ./generated
 COPY --from=build --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
 # Fonts embedded in invoice and receipt PDFs (src/backend/services/pdf).
 COPY --from=build --chown=nextjs:nodejs /app/assets ./assets
 COPY --from=build --chown=nextjs:nodejs /app/package.json ./package.json
 COPY --from=build --chown=nextjs:nodejs /app/next.config.js ./next.config.js
+COPY --from=build --chown=nextjs:nodejs /app/src/env.js ./src/env.js
 
 USER nextjs
 EXPOSE 3000

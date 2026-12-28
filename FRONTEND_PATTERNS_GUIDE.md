@@ -546,6 +546,7 @@ serialize it, reshape it, or force it into a different type on the way out.
 
 - `@t3-oss/env-nextjs` + Zod schema in `src/env.js` — server vars and client vars (`NEXT_PUBLIC_*`) validated at build time.
 - Always import `{ env } from '@/env'` instead of reading `process.env`.
+- Payment provider secrets and configuration (`BACHS_*`) are strictly server-only — never introduce `NEXT_PUBLIC_BACHS*` variables or client-side bank widgets. Owner payment onboarding and status live in Settings via `GET/POST /api/business/payments` (`/mono` redirects to `/settings`).
 
 ---
 

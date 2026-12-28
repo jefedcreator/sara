@@ -3,7 +3,7 @@ services:
     build:
       context: .
       target: production
-    command: ["yarn", "start"]
+    command: ["sh", "-c", "npx prisma migrate deploy && yarn start"]
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/sara

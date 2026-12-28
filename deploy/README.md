@@ -39,15 +39,16 @@ Add these under **Settings -> Secrets and variables -> Actions**:
 | `FACEBOOK_CLIENT_ID`, `FACEBOOK_CLIENT_SECRET`, `CONFIGURATION_ID` | Required for Facebook sign-in (sign-in button disabled if unset) |
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET` | Required for Instagram sign-in (sign-in button disabled if unset) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Optional: transactional email. Unset, emails go to `pm2 logs sara` |
-| `CRON_SECRET` | Optional: guards the booking reminder endpoint (see below) |
+| `CRON_SECRET` | Required for scheduled jobs: guards `GET /api/cron/booking-reminders` and `POST /api/cron/payments` (see below) |
 | `ADMIN_API_TOKEN`, `ADMIN_ORIGIN` | Optional: switch on the admin API (see below). `ADMIN_API_TOKEN` is at least 32 characters, the same in every interacti product; `ADMIN_ORIGIN` is the dashboard's origin, no trailing slash |
 | `GA_PROPERTY_ID` | Optional: numeric GA4 property ID for `/api/admin/analytics`, not the `G-` measurement id |
 | `GA_SERVICE_ACCOUNT_B64` | Optional: base64-encoded Google service account JSON key with Viewer access on the property |
 | `GA_ENQUIRY_EVENT` | Optional: GA event name counted as enquiries; unset, no Enquiries metric |
 | `GSC_SITE_URL` | Optional: the Search Console property for `/api/admin/search-console`, exactly as Search Console names it: `sc-domain:example.com`, or `https://www.example.com/` for a URL-prefix property. Unset or invalid, the endpoint answers `configured: false` |
 | `GSC_SERVICE_ACCOUNT_B64` | Optional: base64-encoded Google service account JSON key with access to that property; unset, `GA_SERVICE_ACCOUNT_B64` is used |
-| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET` | Optional: payments |
-| `MONO_CLIENT_ID`, `MONO_SECRET_KEY`, `NEXT_PUBLIC_MONO_PUBLIC_KEY` | Optional: Mono bank connect |
+| `BACHS_ENV`, `BACHS_CHECKOUT_MODE`, `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, `BACHS_PLATFORM_FEE_BPS` | Server-only Bachs Connect payments configuration (`sandbox`/`live`, `off`/`pilot`/`all`, API key, webhook signing secret, optional platform fee bps). Never expose as `NEXT_PUBLIC_*`. Use separate sandbox and live credentials, origins, and webhook endpoints. |
+| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET` | Optional: legacy Paystack payments (being retired in favour of Bachs Connect) |
+| `MONO_CLIENT_ID`, `MONO_SECRET_KEY`, `NEXT_PUBLIC_MONO_PUBLIC_KEY` | Optional: legacy Mono config (retired; scheduled for removal in Task 15) |
 | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`, `META_APP_SECRET` | Optional: WhatsApp Cloud API |
 | `NEXT_PUBLIC_SARA_WHATSAPP_NUMBER` | Optional: landing page "Start on WhatsApp" number, digits only |
 | `INSTAGRAM_VERIFY_TOKEN`, `INSTAGRAM_IG_ID`, `INSTAGRAM_PAGE_TOKEN` | Optional: Instagram messaging |
@@ -93,17 +94,24 @@ update every external URL that names the origin:
   `<APP_URL>/api/auth/facebook/callback`, `<APP_URL>/api/auth/instagram/callback`
   and `<APP_URL>/api/business/google-calendar/callback`
 - Webhooks: `<APP_URL>/api/webhooks/whatsapp`, `/api/webhooks/instagram`,
-  `/api/webhooks/paystack`. Meta and Paystack require HTTPS, so webhooks only
-  work after this step.
+  `/api/webhooks/bachs`, `/api/webhooks/paystack`. Meta, Bachs and Paystack
+  require HTTPS, so webhooks only work after this step.
 
-## Booking reminders
+## Scheduled jobs (booking reminders & Bachs payment recovery)
 
-`GET /api/cron/booking-reminders` sends the 24-hours-ahead reminder emails
-and needs a scheduler. Add it to the deploy user's crontab (`crontab -e`):
+Both cron endpoints require `Authorization: Bearer <CRON_SECRET>` read from
+`/srv/sara/shared/.env`. Add them to the deploy user's crontab (`crontab -e`):
 
 ```cron
+# 24-hours-ahead booking reminder emails (hourly)
 0 * * * * curl -fsS -o /dev/null -H "Authorization: Bearer $(sed -n 's/^CRON_SECRET="\(.*\)"$/\1/p' /srv/sara/shared/.env)" http://127.0.0.1:3003/api/cron/booking-reminders
+
+# Bachs Connect payment recovery & reconciliation (every minute, overlap-safe)
+* * * * * flock -n /tmp/sara-cron-payments.lock bash -c 'SECRET=$(sed -n '\''s/^CRON_SECRET="\(.*\)"$/\1/p'\'' /srv/sara/shared/.env); curl -fsS -X POST --max-time 50 -o /dev/null -H "Authorization: Bearer $SECRET" http://127.0.0.1:3003/api/cron/payments'
 ```
+
+See `docs/bachs-operations.md` for Bachs monitoring metrics, kill-switch/rollback,
+key rotation, webhook replay, and the sandbox release checklist.
 
 ## Admin API
 
