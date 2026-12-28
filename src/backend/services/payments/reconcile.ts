@@ -198,22 +198,44 @@ export async function reconcile(
   }
 
   // 3. Unmatched paid checkout.completed evidence older than maxAgeMs.
+  //    Filter `reason: null` and mark matched/non-paid events `reason: "reconciled"`
+  //    so already-verified DONE events never starve newer unmatched ones.
   const completedEvents = await db.paymentEvent.findMany({
     where: {
       eventType: "checkout.completed",
       state: "DONE",
+      reason: null,
       updatedAt: { lte: cutoff },
     },
     orderBy: [{ updatedAt: "asc" }],
     take: limit,
   });
 
+  const markCheckoutEventReconciled = async (eventId: string) => {
+    await db.paymentEvent.updateMany({
+      where: {
+        id: eventId,
+        state: "DONE",
+        reason: null,
+      },
+      data: {
+        reason: "reconciled",
+      },
+    });
+  };
+
   for (const event of completedEvents) {
     const parsed = paymentEventFactsSchema.safeParse(event.facts);
-    if (!parsed.success || parsed.data.kind !== "checkout.completed") continue;
+    if (!parsed.success || parsed.data.kind !== "checkout.completed") {
+      await markCheckoutEventReconciled(event.id);
+      continue;
+    }
 
     const facts = parsed.data;
-    if (!isPaidCheckoutEvidence(facts)) continue;
+    if (!isPaidCheckoutEvidence(facts)) {
+      await markCheckoutEventReconciled(event.id);
+      continue;
+    }
 
     const chargeId = facts.chargeId?.trim();
     if (chargeId) {
@@ -223,11 +245,15 @@ export async function reconcile(
         },
         select: { id: true },
       });
-      if (payment) continue;
+      if (payment) {
+        await markCheckoutEventReconciled(event.id);
+        continue;
+      }
     }
 
     const checkoutId = facts.checkoutId?.trim();
-    const attempt = checkoutId
+    const reference = facts.reference?.trim();
+    let attempt = checkoutId
       ? await db.checkoutAttempt.findUnique({
           where: {
             environment_checkoutId: {
@@ -235,16 +261,30 @@ export async function reconcile(
               checkoutId,
             },
           },
-          select: { id: true, state: true },
+          select: { id: true, state: true, environment: true },
         })
       : null;
 
-    if (attempt?.state === "PAID") continue;
+    if (!attempt && reference) {
+      const byRef = await db.checkoutAttempt.findUnique({
+        where: { id: reference },
+        select: { id: true, state: true, environment: true },
+      });
+      if (byRef && byRef.environment === event.environment) {
+        attempt = byRef;
+      }
+    }
+
+    if (attempt?.state === "PAID") {
+      await markCheckoutEventReconciled(event.id);
+      continue;
+    }
 
     const updatedEvent = await db.paymentEvent.updateMany({
       where: {
         id: event.id,
         state: "DONE",
+        reason: null,
       },
       data: {
         state: "REVIEW",

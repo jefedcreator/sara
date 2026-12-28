@@ -1134,5 +1134,20 @@ describe("PostgreSQL payment concurrency and reconciliation guarantees", () => {
     });
     expect(refreshedEvent.state).toBe("REVIEW");
     expect(refreshedEvent.reason).toBe("unmatched_checkout_completed");
+
+    const reviewAlerts = await db.paymentEffect.findMany({
+      where: {
+        kind: PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+        resourceId: {
+          in: [
+            staleCreating.id,
+            staleUnknown.id,
+            expiredOpen.id,
+            unmatchedAttempt.id,
+          ],
+        },
+      },
+    });
+    expect(reviewAlerts).toHaveLength(4);
   });
 });
