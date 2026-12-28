@@ -19,7 +19,7 @@ All Bachs configuration is **server-only** and validated at boot by `src/env.js`
 
 ### Environment Separation
 - Maintain completely separate credentials (`BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`), application origins (`NEXT_PUBLIC_APP_URL`), databases, and Bachs webhook endpoints (`<APP_URL>/api/webhooks/bachs`) for `sandbox` (staging) and `live` (production).
-- `deploy/deploy.sh` executes `DB_SYNC_CMD='npx prisma migrate deploy'` **before** restarting `pm2` (`start_app`). `compose.production.yaml` similarly runs `npx prisma migrate deploy && yarn start`.
+- `deploy/deploy.sh` executes `DB_SYNC_CMD='npx prisma migrate deploy'` **before** restarting `pm2` (`start_app`). `compose.production.yaml` similarly runs a dedicated one-shot `migrate` service (`target: build`, `./node_modules/.bin/prisma migrate deploy`) that must finish (`condition: service_completed_successfully`) before `app` starts.
 - Verify release wiring before any deploy with:
   ```bash
   node scripts/check-bachs-release.mjs

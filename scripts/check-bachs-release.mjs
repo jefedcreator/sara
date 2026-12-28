@@ -39,6 +39,13 @@ assert.ok(
   "deploy/deploy.sh must run PostgreSQL migrations before starting the app",
 );
 
+const composeProd = readFileSync("compose.production.yaml", "utf8");
+assert.ok(
+  composeProd.includes("./node_modules/.bin/prisma") &&
+    composeProd.includes("service_completed_successfully"),
+  "compose.production.yaml must run pinned Prisma migrations via a one-shot migrate service before app startup",
+);
+
 for (const file of [
   "src/env.js",
   ".env.example",

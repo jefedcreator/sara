@@ -1,15 +1,32 @@
 services:
-  app:
+  migrate:
     build:
       context: .
-      target: production
-    command: ["sh", "-c", "npx prisma migrate deploy && yarn start"]
+      target: build
+    command: ["./node_modules/.bin/prisma", "migrate", "deploy"]
+    env_file:
+      - .env
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/sara
     depends_on:
       postgres:
         condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: production
+    command: ["yarn", "start"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/sara
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     volumes: []
 
   postgres:

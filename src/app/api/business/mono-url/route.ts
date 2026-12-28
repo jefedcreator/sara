@@ -8,7 +8,6 @@ export const runtime = "nodejs";
  * @description Retired legacy Mono Connect URL endpoint. Replaced by Bachs
  *              Connect onboarding (`POST /api/business/payments`) and slated
  *              for removal in Task 15.
- * @auth none
  */
 export const GET = withMiddleware<null, null, null>(async () => {
   const response: ApiResponse<null> = {

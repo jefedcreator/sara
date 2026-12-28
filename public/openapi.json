@@ -8073,11 +8073,6 @@
           "Business"
         ],
         "parameters": [],
-        "security": [
-          {
-            "none": []
-          }
-        ],
         "responses": {
           "400": {
             "$ref": "#/components/responses/400"
