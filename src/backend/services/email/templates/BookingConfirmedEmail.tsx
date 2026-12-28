@@ -28,7 +28,7 @@ export interface BookingConfirmedEmailProps {
   canReply: boolean;
 }
 
-/** To the customer, once Paystack confirms their payment. */
+/** To the customer, once their payment is confirmed. */
 export default function BookingConfirmedEmail(
   props: BookingConfirmedEmailProps,
 ) {

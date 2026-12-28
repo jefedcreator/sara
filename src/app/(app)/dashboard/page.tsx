@@ -3,7 +3,14 @@ import type { ProductDto } from "@/types";
 
 import { AppError } from "@/components/app-error";
 import { DashboardPageClient } from "@/components/dashboard/dashboard-page-client";
-import { getDashboard, getProducts, getServices, requireBusiness, toBusinessProfile } from "@/server";
+import {
+  getBusinessPaymentReady,
+  getDashboard,
+  getProducts,
+  getServices,
+  requireBusiness,
+  toBusinessProfile,
+} from "@/server";
 import { cardMetadata } from "@/utils/metadata";
 import { appBaseUrl } from "@/utils/url";
 
@@ -14,8 +21,8 @@ export const metadata: Metadata = cardMetadata("dashboard", {
 
 export default async function DashboardPage() {
   const { business } = await requireBusiness("/dashboard");
-
-  const { sells } = toBusinessProfile(business);
+  const isPaymentReady = await getBusinessPaymentReady(business.id);
+  const { sells } = toBusinessProfile(business, isPaymentReady);
 
   // The share sheet (a business that sells both) lists services and products.
   let data, services, products;

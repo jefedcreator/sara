@@ -1,7 +1,15 @@
 import { cache } from "react";
 
+import {
+  getBusinessPaymentReady,
+  getLatestCheckoutAttempt,
+} from "@/server/business";
 import { db } from "@/server/db";
 import { INVOICE_STATUS, PAYMENT_METHOD } from "@/utils/labels";
+import {
+  isCheckoutBlocked,
+  resolveInvoicePaymentStatus,
+} from "@/utils/payment-status";
 import type { SharedDocument } from "@/utils/shared-document";
 
 /** An invoice the customer can still pay: sent, and not settled or voided. */
@@ -40,6 +48,8 @@ export const getSharedInvoice = cache(
     const invoice = await db.invoice.findUnique({
       where: { publicId },
       select: {
+        id: true,
+        businessId: true,
         invoiceNumber: true,
         status: true,
         clientName: true,
@@ -54,11 +64,15 @@ export const getSharedInvoice = cache(
         dueAt: true,
         notes: true,
         url: true,
-        business: { select: { name: true, paystackSubaccountCode: true } },
+        business: { select: { name: true } },
         lines: { select: lineSelect, orderBy: { position: "asc" } },
       },
     });
     if (!invoice) return null;
+    const [isPaymentReady, latestAttempt] = await Promise.all([
+      getBusinessPaymentReady(invoice.businessId),
+      getLatestCheckoutAttempt("invoice", invoice.id),
+    ]);
     const balance =
       invoice.status === "VOID"
         ? 0
@@ -67,10 +81,16 @@ export const getSharedInvoice = cache(
             Math.round((Number(invoice.total) - Number(invoice.amountPaid)) * 100) /
               100,
           );
+    const paymentStatus = resolveInvoicePaymentStatus({
+      invoiceStatus: invoice.status,
+      balance,
+      attempt: latestAttempt,
+    });
     const payable =
       PAYABLE_STATUSES.includes(invoice.status) &&
       balance > 0 &&
-      Boolean(invoice.business.paystackSubaccountCode)
+      isPaymentReady &&
+      !isCheckoutBlocked(latestAttempt)
         ? { amount: balance, currency: invoice.currency }
         : null;
     return {
@@ -97,6 +117,7 @@ export const getSharedInvoice = cache(
       notes: invoice.notes,
       pdfUrl: invoice.url,
       payable,
+      paymentStatus,
     };
   },
 );

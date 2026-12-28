@@ -2,6 +2,7 @@ import {
   authMiddleware,
   bodyValidatorMiddleware,
   queryValidatorMiddleware,
+  sameOriginMiddleware,
   withMiddleware,
 } from "@/backend/middleware";
 import { bookingListInclude } from "@/backend/selects";
@@ -10,8 +11,7 @@ import { bookingService } from "@/backend/services/booking";
 import {
   bookingQueryValidatorSchema,
   bookingValidatorSchema,
-  type BookingQueryValidatorSchema,
-  type BookingValidatorSchema,
+  readIdempotencyKey,
 } from "@/backend/validators/booking.validator";
 import { db } from "@/server/db";
 import {
@@ -21,6 +21,7 @@ import {
 } from "@/utils/exceptions";
 import { type Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
+import type { z } from "zod";
 import type {
   ApiResponse,
   CreatedBooking,
@@ -29,21 +30,38 @@ import type {
 
 /**
  * @body BookingValidatorSchema
- * @description Creates a new booking for a service and initializes a Paystack
- *              payment transaction. Returns the Paystack authorization URL for
- *              the client to complete payment.
+ * @description Creates a new booking for a service owned by the authenticated
+ *              business and opens a Bachs checkout session.
  * @contentType application/json
  * @auth bearer
  */
-export const POST = withMiddleware<BookingValidatorSchema, null, null>(
+export const POST = withMiddleware<
+  z.output<typeof bookingValidatorSchema>,
+  null,
+  null
+>(
   async (request) => {
     try {
       const payload = request.validatedData!;
       const user = request.user!;
+      const business = user.business;
+
+      if (!business) {
+        throw new NotFoundException("Business not found for this user");
+      }
+
+      if (user.id !== business.ownerId) {
+        throw new ForbiddenException(
+          "You do not have permission to create bookings for this business",
+        );
+      }
+
+      const requestKey = readIdempotencyKey(request.headers);
 
       const { booking, paymentUrl, paymentReference } =
         await bookingService.createWithPayment({
           serviceId: payload.serviceId,
+          businessId: business.id,
           startTime: new Date(payload.startTime),
           endTime: payload.endTime ? new Date(payload.endTime) : undefined,
           units: payload.units,
@@ -51,7 +69,7 @@ export const POST = withMiddleware<BookingValidatorSchema, null, null>(
           clientEmail: payload.clientEmail,
           clientPhone: payload.clientPhone,
           notes: payload.notes,
-          payerEmailFallback: user.email,
+          requestKey,
         });
 
       // Best-effort Atlas route enrichment (non-fatal).
@@ -103,7 +121,11 @@ export const POST = withMiddleware<BookingValidatorSchema, null, null>(
       );
     }
   },
-  [authMiddleware, bodyValidatorMiddleware(bookingValidatorSchema)],
+  [
+    sameOriginMiddleware,
+    authMiddleware,
+    bodyValidatorMiddleware(bookingValidatorSchema),
+  ],
 );
 
 /**
@@ -112,7 +134,11 @@ export const POST = withMiddleware<BookingValidatorSchema, null, null>(
  *              Supports search, pagination, and filtering by status or service.
  * @auth bearer
  */
-export const GET = withMiddleware<null, null, BookingQueryValidatorSchema>(
+export const GET = withMiddleware<
+  null,
+  null,
+  z.output<typeof bookingQueryValidatorSchema>
+>(
   async (request) => {
     try {
       const payload = request.query!;

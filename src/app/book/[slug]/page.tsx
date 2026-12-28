@@ -32,15 +32,18 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
         : service.bookingMode === "DAILY"
           ? "Pick your days"
           : "Pick a free time";
+    const next = service.isPaymentReady
+      ? `${pick} and pay online.`
+      : `Message ${service.businessName} to book.`;
     return pageMetadata({
       title: `${service.name} · ${service.businessName}`,
-      description: `Book ${serviceLabel(service)} with ${service.businessName}. ${pick} and pay with Paystack.`,
+      description: `Book ${serviceLabel(service)} with ${service.businessName}. ${next}`,
       path,
     });
   } catch {
     return pageMetadata({
       title: "Book a time · Sara",
-      description: "Pick a free time and pay with Paystack.",
+      description: "Pick a free time and pay online.",
       path,
     });
   }

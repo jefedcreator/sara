@@ -23,10 +23,11 @@ const BODY = {
   clientEmail: "tolu@example.com",
 };
 
-function post(body: unknown) {
+function post(body: unknown, headers: Record<string, string> = {}) {
   return createMockRequest({
     method: "POST",
     url: "http://localhost:3000/api/public/orders",
+    headers,
     body,
   });
 }
@@ -42,8 +43,8 @@ beforeEach(() => {
       orderNumber: null,
       total: "93000",
     },
-    paymentUrl: "https://paystack.test/pay",
-    paymentReference: "ref_123",
+    paymentUrl: "https://checkout.bachs.io/s/ord_1",
+    paymentReference: "att_ord_1",
   });
 });
 
@@ -54,11 +55,34 @@ describe("POST /api/public/orders", () => {
     expect(response.status).toBe(201);
     const json = await response.json();
     expect(json.status).toBe(201);
-    expect(json.data.paymentUrl).toBe("https://paystack.test/pay");
-    expect(json.data.paymentReference).toBe("ref_123");
+    expect(json.data.paymentUrl).toBe("https://checkout.bachs.io/s/ord_1");
+    expect(json.data.paymentReference).toBe("att_ord_1");
     expect(json.data.slug).toBe("tobi-hair-abc");
     expect(json.data.orderNumber).toBeNull();
     expect(mockedOrder.startCheckout).toHaveBeenCalledWith(BODY);
+  });
+
+  it("forwards a valid UUID Idempotency-Key header as requestKey", async () => {
+    const key = "33333333-3333-4333-8333-333333333333";
+    const response = await POST(post(BODY, { "Idempotency-Key": key }), {
+      params: Promise.resolve({}),
+    });
+
+    expect(response.status).toBe(201);
+    expect(mockedOrder.startCheckout).toHaveBeenCalledWith({
+      ...BODY,
+      requestKey: key,
+    });
+  });
+
+  it("returns 400 when Idempotency-Key header is not a valid UUID", async () => {
+    const response = await POST(
+      post(BODY, { "Idempotency-Key": "not-a-uuid" }),
+      { params: Promise.resolve({}) },
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockedOrder.startCheckout).not.toHaveBeenCalled();
   });
 
   it("accepts a pickup order without an address or email", async () => {

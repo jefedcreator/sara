@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import type { BusinessClosureDto, BusinessHoursDto, BusinessProfileDto } from "@/types";
+import type {
+  BusinessClosureDto,
+  BusinessHoursDto,
+  BusinessProfileDto,
+  OwnerPaymentStatus,
+} from "@/types";
 
 import type { BusinessProfileFormSchema } from "@/backend/validators/business.validator";
 import {
@@ -14,18 +19,22 @@ import {
   useUpdateBusinessMutation,
 } from "@/hooks/mutations/use-business-mutations";
 import { useBusinessHoursQuery, useClosuresQuery } from "@/hooks/queries/use-business";
-import { StatusPill } from "@/primitives";
 import { errorMessage } from "@/utils/axios";
 
 import { CalendarSection } from "./calendar-section";
 import { ClosuresSection } from "./closures-section";
 import { HoursSection } from "./hours-section";
+import { PaymentSetup, type PaymentReturnMode } from "./payment-setup";
 import { ProfileSection } from "./profile-section";
 import { Section } from "./section";
 import { SellingSection } from "./selling-section";
 
 interface SettingsPageClientProps {
   profile: BusinessProfileDto;
+  ownerName: string;
+  initialPaymentStatus: OwnerPaymentStatus;
+  platformFeeBps?: number;
+  paymentsReturn: PaymentReturnMode;
   initialHours: BusinessHoursDto[];
   initialClosures: BusinessClosureDto[];
   calendarReturn: "connected" | "failed" | null;
@@ -34,6 +43,10 @@ interface SettingsPageClientProps {
 /** Owns every settings query and mutation; the sections are pure UI. */
 export function SettingsPageClient({
   profile,
+  ownerName,
+  initialPaymentStatus,
+  platformFeeBps,
+  paymentsReturn,
   initialHours,
   initialClosures,
   calendarReturn,
@@ -100,21 +113,19 @@ export function SettingsPageClient({
           />
           <Section
             id="payouts-h"
-            title="Payouts"
-            description="Customers pay through Paystack; the money settles into your linked bank account."
+            title="Online payments & payouts"
+            description="Accept NGN card and bank transfer payments through Bachs Connect."
           >
-            {profile.isPaymentReady ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <StatusPill>Linked</StatusPill>
-                {profile.settlementAccountName ? (
-                  <p className="text-ink-2 text-[15px] font-semibold">
-                    {profile.settlementAccountName}
-                  </p>
-                ) : null}
-              </div>
-            ) : (
-              <StatusPill tone="danger">Not linked</StatusPill>
-            )}
+            <PaymentSetup
+              status={initialPaymentStatus}
+              businessName={profile.name}
+              currency={profile.currency}
+              defaultEmail={profile.email ?? ""}
+              defaultOwnerName={ownerName}
+              platformFeeBps={platformFeeBps}
+              returnedWith={paymentsReturn}
+              variant="settings"
+            />
           </Section>
         </div>
 

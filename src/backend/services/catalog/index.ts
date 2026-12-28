@@ -1,6 +1,7 @@
 import type { PublicServiceDto } from "@/types";
 
 import { availabilityService } from "@/backend/services/availability";
+import { getBusinessPaymentReady } from "@/server/business";
 import { db } from "@/server/db";
 import { monthStart, nightsWindow } from "@/utils/format";
 
@@ -35,6 +36,8 @@ class CatalogService {
     });
     if (!service) return null;
 
+    const isPaymentReady = await getBusinessPaymentReady(service.businessId);
+
     const base = {
       slug: service.slug,
       name: service.name,
@@ -49,6 +52,7 @@ class CatalogService {
       checkOutTime: service.checkOutTime,
       minUnits: service.minUnits,
       maxUnits: service.maxUnits,
+      isPaymentReady,
     };
 
     if (service.bookingMode === "NIGHTLY") {

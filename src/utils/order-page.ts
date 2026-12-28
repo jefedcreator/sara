@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { formatMoney } from "@/utils/format";
 import { linkNotFoundMetadata, pageMetadata } from "@/utils/metadata";
+import type { PaymentStatus } from "@/utils/payment-status";
 
 /*
  * A customer's order as their link (/orders/<publicId>) shows it. Pure, so
@@ -38,6 +39,8 @@ export type PublicOrder = {
   createdAt: string;
   /** "/receipts/<publicId>" once the automatic receipt exists. */
   receiptPath: string | null;
+  /** Derived from persisted order + latest checkout attempt state. */
+  paymentStatus?: PaymentStatus | null;
 };
 
 /**

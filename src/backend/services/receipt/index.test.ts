@@ -31,6 +31,7 @@ vi.mock("@/backend/services/email", () => ({ emailService: {} }));
 import { cloudinaryService } from "@/backend/services/cloudinary";
 import { customerService } from "@/backend/services/customer";
 import { orderService } from "@/backend/services/order";
+import { canCollect } from "@/backend/services/payments/readiness";
 import { generateReceiptPdf } from "@/backend/services/pdf";
 import { db } from "@/server/db";
 import { BadRequestException } from "@/utils/exceptions";
@@ -309,4 +310,67 @@ describe("receiptService.createInTransaction", () => {
     expect(createFromReceipt).not.toHaveBeenCalled();
     expect(mockedDb.$transaction).not.toHaveBeenCalled();
   });
+
+  it("creates a BACHS payment receipt in tx without issuing a second standalone sale or finalizing inline", async () => {
+    txMock.payment.findFirst.mockResolvedValue({
+      id: "pay_bachs_1",
+      receipt: null,
+      invoice: null,
+    });
+    txMock.productOption = {
+      findMany: vi.fn().mockResolvedValue([
+        { id: "opt_1", name: '20"', product: { name: "Frontal wig" } },
+      ]),
+    };
+
+    await receiptService.createInTransaction(txMock, {
+      ...INPUT,
+      paymentId: "pay_bachs_1",
+      paymentMethod: "BACHS",
+    });
+
+    expect(txMock.receipt.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          paymentId: "pay_bachs_1",
+          paymentMethod: "BACHS",
+        }),
+      }),
+    );
+    expect(createFromReceipt).not.toHaveBeenCalled();
+    expect(generateReceiptPdf).not.toHaveBeenCalled();
+    expect(cloudinaryService.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it.each(["CASH", "BANK_TRANSFER"] as const)(
+    "allows a manual %s sale without a MerchantAccount (isPaymentReady === false)",
+    async (paymentMethod) => {
+      // Business has no MerchantAccount at all; online payment readiness is false.
+      expect(canCollect(null, "all")).toBe(false);
+      txMock.merchantAccount = {
+        findUnique: vi.fn().mockResolvedValue(null),
+      };
+      txMock.productOption = {
+        findMany: vi.fn().mockResolvedValue([
+          { id: "opt_1", name: '20"', product: { name: "Frontal wig" } },
+        ]),
+      };
+
+      const receipt = await receiptService.createInTransaction(txMock, {
+        ...INPUT,
+        paymentMethod,
+      });
+
+      expect(receipt).toEqual(expect.objectContaining({ id: "rcp_1" }));
+      expect(txMock.receipt.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            businessId: "biz_1",
+            paymentMethod,
+          }),
+        }),
+      );
+      expect(txMock.merchantAccount.findUnique).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -25,6 +25,7 @@ export const BOOKING_STATUS: Record<string, { label: string; tone: Tone }> = {
 export const PAYMENT_METHOD: Record<string, string> = {
   CASH: "Cash",
   BANK_TRANSFER: "Bank transfer",
+  BACHS: "Bachs",
   PAYSTACK: "Paystack",
   STRIPE: "Card",
 };

@@ -27,7 +27,7 @@ interface ReceiptsPageClientProps {
 }
 
 /**
- * Proof of payment. Paystack payments get one automatically; cash and
+ * Proof of payment. Online payments get one automatically; cash and
  * transfers are added here (or from an invoice's "Record payment").
  */
 export function ReceiptsPageClient({ currency, services, publicBaseUrl, initial }: ReceiptsPageClientProps) {
@@ -65,7 +65,7 @@ export function ReceiptsPageClient({ currency, services, publicBaseUrl, initial 
             Receipts
           </h1>
           <p className="text-muted mt-2 max-w-[52ch] text-pretty">
-            Paystack payments get a receipt automatically. Add one here for cash or a transfer.
+            Online payments get a receipt automatically. Add one here for cash or a transfer.
           </p>
         </div>
         <Button onClick={composer.start}>
@@ -86,7 +86,7 @@ export function ReceiptsPageClient({ currency, services, publicBaseUrl, initial 
         <Notice tone="danger">Receipts didn&apos;t load. Refresh to try again.</Notice>
       ) : rows.length === 0 ? (
         <p className="rounded-card bg-surface text-muted px-5 py-6 text-[15px]">
-          No receipts yet. They appear here when customers pay through your booking links.
+          No receipts yet. They appear here when customers pay online or you record a manual sale.
         </p>
       ) : (
         <ul className={cn(DOCUMENT_GRID, query.isPlaceholderData && "opacity-60")}>

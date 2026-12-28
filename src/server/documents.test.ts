@@ -2,7 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/db", () => ({
-  db: { invoice: { findUnique: vi.fn() }, receipt: { findUnique: vi.fn() } },
+  db: {
+    invoice: { findUnique: vi.fn() },
+    receipt: { findUnique: vi.fn() },
+    merchantAccount: { findUnique: vi.fn() },
+    checkoutAttempt: { findFirst: vi.fn() },
+  },
 }));
 
 import { db } from "@/server/db";
@@ -11,7 +16,18 @@ import { getSharedInvoice, getSharedReceipt } from "./documents";
 
 const mockedDb = db as any;
 
+const READY_MERCHANT = {
+  state: "ACTIVE",
+  enrolled: true,
+  card: true,
+  transfer: true,
+  payouts: true,
+  bankReady: true,
+};
+
 const INVOICE_ROW = {
+  id: "inv_1",
+  businessId: "biz_1",
   invoiceNumber: "INV-1012",
   status: "PARTIALLY_PAID",
   clientName: "Ada Okafor",
@@ -26,7 +42,7 @@ const INVOICE_ROW = {
   dueAt: new Date("2026-10-12T00:00:00.000Z"),
   notes: null,
   url: "https://cdn.test/INV-1012.pdf",
-  business: { name: "Acme Salon", paystackSubaccountCode: "ACCT_1" },
+  business: { name: "Acme Salon" },
   lines: [
     { name: "Knotless braids", description: "", quantity: 1, unitPrice: 53000, total: 53000 },
     { name: "Extensions", description: "Hair extensions, colour 1B", quantity: 3, unitPrice: 3000, total: 9000 },
@@ -52,7 +68,16 @@ const RECEIPT_ROW = {
 
 const selectOf = (mock: any) => mock.mock.calls[0][0].select;
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  process.env.BACHS_ENV = "sandbox";
+  process.env.BACHS_CHECKOUT_MODE = "all";
+  process.env.BACHS_API_KEY = "sk_sandbox_test_key";
+  process.env.BACHS_WEBHOOK_SECRET = "whsec_test";
+  process.env.BACHS_PLATFORM_FEE_BPS = "0";
+  mockedDb.merchantAccount.findUnique.mockResolvedValue(READY_MERCHANT);
+  mockedDb.checkoutAttempt.findFirst.mockResolvedValue(null);
+});
 
 describe("getSharedInvoice", () => {
   it("looks the invoice up by its public id alone", async () => {
@@ -84,10 +109,9 @@ describe("getSharedInvoice", () => {
     const select = selectOf(mockedDb.invoice.findUnique);
     expect(select).not.toHaveProperty("clientEmail");
     expect(select).not.toHaveProperty("clientPhone");
-    // Only the name and whether payments are set up; the code itself is never returned.
+    // Only the business name; no legacy settlement or subaccount fields.
     expect(select.business.select).toEqual({
       name: true,
-      paystackSubaccountCode: true,
     });
   });
 });
@@ -114,12 +138,40 @@ describe("getSharedInvoice payable", () => {
   });
 
   it("payable is null when the business can't take payments", async () => {
-    mockedDb.invoice.findUnique.mockResolvedValue({
-      ...INVOICE_ROW,
-      business: { name: "Acme Salon", paystackSubaccountCode: null },
-    });
+    mockedDb.invoice.findUnique.mockResolvedValue(INVOICE_ROW);
+    mockedDb.merchantAccount.findUnique.mockResolvedValue(null);
     expect((await getSharedInvoice("x"))?.payable).toBeNull();
   });
+
+  it.each(["CREATING", "OPEN", "UNKNOWN", "REVIEW"])(
+    "disables a second payment when latest attempt is %s",
+    async (state) => {
+      mockedDb.invoice.findUnique.mockResolvedValue(INVOICE_ROW);
+      mockedDb.checkoutAttempt.findFirst.mockResolvedValue({
+        state,
+        expiresAt: null,
+        holdUntil: null,
+      });
+      const doc = await getSharedInvoice("x");
+      expect(doc?.payable).toBeNull();
+      expect(doc?.paymentStatus).toBe(state === "REVIEW" ? "review" : "checking");
+    },
+  );
+
+  it.each(["FAILED", "EXPIRED"])(
+    "allows retry when latest attempt is %s and invoice is still payable",
+    async (state) => {
+      mockedDb.invoice.findUnique.mockResolvedValue(INVOICE_ROW);
+      mockedDb.checkoutAttempt.findFirst.mockResolvedValue({
+        state,
+        expiresAt: null,
+        holdUntil: null,
+      });
+      const doc = await getSharedInvoice("x");
+      expect(doc?.payable).toEqual({ amount: 42000, currency: "NGN" });
+      expect(doc?.paymentStatus).toBe("retry");
+    },
+  );
 
   it("a receipt is never payable", async () => {
     mockedDb.receipt.findUnique.mockResolvedValue(RECEIPT_ROW);
@@ -140,6 +192,20 @@ describe("getSharedReceipt", () => {
       paymentMethod: "Bank transfer",
       balance: 0,
     });
+  });
+
+  it("renders historical Paystack receipts and verified BACHS receipts with accurate labels", async () => {
+    mockedDb.receipt.findUnique.mockResolvedValueOnce({
+      ...RECEIPT_ROW,
+      paymentMethod: "PAYSTACK",
+    });
+    expect((await getSharedReceipt("paystack_rcpt"))?.paymentMethod).toBe("Paystack");
+
+    mockedDb.receipt.findUnique.mockResolvedValueOnce({
+      ...RECEIPT_ROW,
+      paymentMethod: "BACHS",
+    });
+    expect((await getSharedReceipt("bachs_rcpt"))?.paymentMethod).toBe("Bachs");
   });
 
   it("returns null for an unknown id and never reads contact details", async () => {

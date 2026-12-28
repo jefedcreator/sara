@@ -1,7 +1,13 @@
 import { authService } from "@/backend/services/auth";
 import { env } from "@/env";
+import { SESSION_COOKIE } from "@/server/auth/shared";
 import { logRequest, parseHttpError } from "@/utils";
-import { HttpException, UnauthorizedException } from "@/utils/exceptions";
+import {
+  ForbiddenException,
+  HttpException,
+  UnauthorizedException,
+} from "@/utils/exceptions";
+import { publicOrigin } from "@/utils/url";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { type z } from "zod";
@@ -257,6 +263,42 @@ export const optionalAuthMiddleware = async <B, P, Q>(
       return null;
     });
   request.user = session ? { ...session.user, session } : null;
+
+  return {
+    message: "",
+    statusCode: 200,
+    next: true,
+  };
+};
+
+/**
+ * Enforces same-origin on state-changing routes. Browser cookie sessions must
+ * send a matching `Origin` header, and any request carrying a cross-site
+ * `Sec-Fetch-Site` or mismatched `Origin` is rejected with 403.
+ */
+export const sameOriginMiddleware = async <B, P, Q>(
+  request: AuthRequest<B, P, Q>,
+): Promise<MiddlewareResponse> => {
+  const fetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (fetchSite === "cross-site") {
+    throw new ForbiddenException("Same-origin request required");
+  }
+
+  const origin = request.headers.get("origin")?.trim() ?? null;
+  const hasSessionCookie = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
+
+  const allowedOrigins = new Set<string>([
+    new URL(request.url).origin,
+    publicOrigin(request),
+  ]);
+
+  if (hasSessionCookie) {
+    if (!origin || !allowedOrigins.has(origin)) {
+      throw new ForbiddenException("Same-origin request required");
+    }
+  } else if (origin && !allowedOrigins.has(origin)) {
+    throw new ForbiddenException("Same-origin request required");
+  }
 
   return {
     message: "",

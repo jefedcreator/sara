@@ -13,15 +13,15 @@ const state = vi.hoisted<{ env: {
   },
 }));
 
-const constructor = vi.hoisted(() => vi.fn());
+const openAIConstructor = vi.hoisted(() => vi.fn());
 
 vi.mock("@/env", () => ({ env: state.env }));
-vi.mock("openai", () => ({ default: constructor }));
+vi.mock("openai", () => ({ default: openAIConstructor }));
 
 beforeEach(() => {
   vi.stubEnv("SKIP_ENV_VALIDATION", undefined);
   vi.resetModules();
-  constructor.mockReset();
+  openAIConstructor.mockReset();
   state.env.OPENAI_API_KEY = "sk-test";
   state.env.ASSISTANT_ENABLED = true;
 });
@@ -33,7 +33,7 @@ afterEach(() => {
 describe("getOpenAI", () => {
   it("does not construct a client until it is called", async () => {
     await import("./openai");
-    expect(constructor).not.toHaveBeenCalled();
+    expect(openAIConstructor).not.toHaveBeenCalled();
   });
 
   it("creates one lazy client with retries off and the turn timeout", async () => {
@@ -42,8 +42,8 @@ describe("getOpenAI", () => {
     const second = getOpenAI();
 
     expect(first).toBe(second);
-    expect(constructor).toHaveBeenCalledTimes(1);
-    expect(constructor).toHaveBeenCalledWith({
+    expect(openAIConstructor).toHaveBeenCalledTimes(1);
+    expect(openAIConstructor).toHaveBeenCalledWith({
       apiKey: "sk-test",
       maxRetries: 0,
       timeout: 25_000,
@@ -55,20 +55,20 @@ describe("getOpenAI", () => {
     getOpenAI();
     state.env.ASSISTANT_ENABLED = false;
     expect(() => getOpenAI()).toThrow("ASSISTANT_UNAVAILABLE");
-    expect(constructor).toHaveBeenCalledTimes(1);
+    expect(openAIConstructor).toHaveBeenCalledTimes(1);
   });
 
   it("imports safely without a key and refuses to build a client", async () => {
     state.env.OPENAI_API_KEY = undefined;
     const { getOpenAI } = await import("./openai");
     expect(() => getOpenAI()).toThrow("ASSISTANT_UNAVAILABLE");
-    expect(constructor).not.toHaveBeenCalled();
+    expect(openAIConstructor).not.toHaveBeenCalled();
   });
 
   it("refuses a configured but disabled assistant", async () => {
     state.env.ASSISTANT_ENABLED = false;
     const { getOpenAI } = await import("./openai");
     expect(() => getOpenAI()).toThrow("ASSISTANT_UNAVAILABLE");
-    expect(constructor).not.toHaveBeenCalled();
+    expect(openAIConstructor).not.toHaveBeenCalled();
   });
 });

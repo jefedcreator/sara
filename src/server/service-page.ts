@@ -1,5 +1,6 @@
 import { cache } from "react";
 
+import { getBusinessPaymentReady } from "@/server/business";
 import { db } from "@/server/db";
 import type { ServicePage } from "@/utils/service-page";
 
@@ -35,12 +36,15 @@ export const getServicePage = cache(
     });
     if (!service) return null;
 
-    const others = await db.service.findMany({
-      where: { businessId: service.businessId, isActive: true, id: { not: service.id } },
-      orderBy: { createdAt: "desc" },
-      take: 6,
-      select: summary,
-    });
+    const [others, isPaymentReady] = await Promise.all([
+      db.service.findMany({
+        where: { businessId: service.businessId, isActive: true, id: { not: service.id } },
+        orderBy: { createdAt: "desc" },
+        take: 6,
+        select: summary,
+      }),
+      getBusinessPaymentReady(service.businessId),
+    ]);
 
     return {
       slug: service.slug,
@@ -56,6 +60,7 @@ export const getServicePage = cache(
       minUnits: service.minUnits,
       maxUnits: service.maxUnits,
       businessName: service.business.name,
+      isPaymentReady,
       others: others.map((other) => ({ ...other, price: other.price.toString() })),
     };
   },

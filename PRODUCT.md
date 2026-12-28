@@ -24,7 +24,7 @@ Sara lets the owner run the business from the WhatsApp or Instagram chat they al
 
 ## Positioning
 
-A guided numbered chat menu on top of serious infrastructure: Paystack split payments into the business's own subaccount, Mono bank linking, two-way Google Calendar sync, automatic receipts and customer emails. A one-person shop gets the back office of a salon chain without ever opening a laptop.
+A guided numbered chat menu on top of serious infrastructure: Bachs Connect payments straight into the business's own connected account, two-way Google Calendar sync, automatic receipts and customer emails. A one-person shop gets the back office of a salon chain without ever opening a laptop.
 
 Voice notes and plain-English requests are implemented but **unreleased**. Keep public positioning on the verified menu until the release checklist in `docs/assistant-operations.md` is complete. Release copy: “Send Sara a voice note or type what you need. Make invoices, record sales, and check your numbers. Sara shows you the details before anything changes.” The capability disclosure is: “Sara uses AI to understand plain English and turn voice notes into text.”
 
@@ -42,11 +42,11 @@ Voice notes and plain-English requests are implemented but **unreleased**. Keep 
 ## Capabilities and Constraints
 
 - Availability respects weekly working hours, one-off closures, existing bookings and two-way Google Calendar sync (confirmed added, cancellations removed, reschedules moved).
-- Paystack split payments settle into the business's subaccount; Mono links the bank account for settlement.
+- Bachs Connect payments settle into the business's connected merchant account; owners complete onboarding and manage payout status in Settings (`GET/POST /api/business/payments`). Legacy Mono bank linking is retired (`/mono` redirects to Settings).
 - Invoices: line items (services, product options or custom lines), tax, discount, Unpaid / Partially paid / Paid, PDF export. Receipts created automatically when a payment lands.
-- Online invoice payment: the customer's invoice page has a Pay button for the remaining balance, through Paystack into the business's subaccount.
+- Online invoice payment: the customer's invoice page has a Pay button for the remaining balance, collected via Bachs Connect into the business's connected account.
 - Products: photos, name, description, price, and options (size, length, colour) that each keep their own stock and can override the price. Stock tracking can be switched off for made-to-order goods ("Made to order"). Stock reads "11 in stock", "3 left" (3 or fewer is running low) or "Sold out".
-- Product links and checkout: each product has its own page and link. The customer picks an option, a quantity, and pickup or delivery (an address and one flat delivery fee the owner sets), then pays through Paystack into the business's subaccount. One product per checkout. An unpaid checkout holds its stock for 30 minutes.
+- Product links and checkout: each product has its own page and link. The customer picks an option, a quantity, and pickup or delivery (an address and one flat delivery fee the owner sets), then pays via Bachs Connect into the business's connected account. One product per checkout. An unpaid checkout holds its stock for 30 minutes.
 - Orders: every paid sale becomes an order numbered ORD-1001, ORD-1002, …: online checkouts, receipts that list products (a walk-in or DM sale; Sara warns when stock looks short and lets the owner go ahead) and invoices that list products, at their first payment. Orders go New → Ready (Ready for pickup or Out for delivery) → Collected or Delivered; cancelling puts the stock back. A payment that lands after its hold expired, when the stock has since sold out, still creates the order, marked Oversold, and the owner is told. The customer gets an email at each step, and the owner's linked chats get an alert for each paid order (an approved WhatsApp template outside WhatsApp's 24-hour window).
 - Customer list: every business has one. Sara recognises a returning customer by phone, then email, then exact name when only one customer has it. A customer's page shows what they bought and booked, what they spent and what they owe; the owner can edit details and merge duplicates.
 - Customers get confirmation, reschedule and cancellation emails plus a 24-hour reminder, and order emails. Sara never messages customers on WhatsApp; it only replies to the owner.

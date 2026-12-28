@@ -25,6 +25,17 @@ import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+type LegacyPaymentData = SuccessfulPaymentData & {
+  currency?: string | null;
+};
+
+function isBachsReference(reference: unknown): boolean {
+  return (
+    typeof reference === "string" &&
+    reference.trim().toLowerCase().startsWith("bachs:")
+  );
+}
+
 /**
  * @description Paystack webhook endpoint for payment event notifications.
  *              Validates the webhook signature, then processes the event.
@@ -73,15 +84,25 @@ export const POST = withMiddleware<null, null, null>(async (request) => {
     // Always return 200 to acknowledge receipt
     return NextResponse.json({ status: "ok" }, { status: 200 });
   } catch (error: any) {
-    console.error("[Paystack Webhook] Error:", error.message || error);
+    console.error("[Paystack Webhook] Error:", error?.message || error);
+    if (error instanceof SyntaxError) {
+      return NextResponse.json(
+        { message: "Invalid webhook JSON payload" },
+        { status: 400 },
+      );
+    }
     if (isSerializationFailure(error)) {
       return NextResponse.json(
         { message: "Serialization conflict, please retry" },
         { status: 500 },
       );
     }
-    // Still return 200 to prevent Paystack from retrying endlessly
-    return NextResponse.json({ status: "ok" }, { status: 200 });
+    // Return retryable 503 on transient legacy processing errors instead of
+    // silently acknowledging lost work.
+    return NextResponse.json(
+      { message: "Temporary error processing webhook, please retry" },
+      { status: 503 },
+    );
   }
 }, []);
 
@@ -103,7 +124,7 @@ export const GET = withMiddleware<null, null, null>(async (request) => {
   const invoicePublicId = url.searchParams.get("i");
   const baseUrl = appBaseUrl();
 
-  if (reference) {
+  if (reference && !isBachsReference(reference)) {
     const existingPayment = await db.payment.findUnique({
       where: { reference },
       include: {
@@ -119,64 +140,73 @@ export const GET = withMiddleware<null, null, null>(async (request) => {
       },
     });
 
-    if (existingPayment?.booking) {
-      return NextResponse.redirect(
-        new URL(
-          publicPath("booking", existingPayment.booking.publicId),
-          baseUrl,
-        ),
-      );
-    }
-
-    if (existingPayment?.order) {
-      return NextResponse.redirect(
-        new URL(publicPath("order", existingPayment.order.publicId), baseUrl),
-      );
-    }
-
-    if (existingPayment?.invoice) {
-      return NextResponse.redirect(
-        new URL(
-          publicPath("invoice", existingPayment.invoice.publicId),
-          baseUrl,
-        ),
-      );
-    }
-
-    try {
-      const verification = await paystackService.verifyTransaction(reference);
-      if (verification && verification.status === "success") {
-        const result = await processSuccessfulPayment({
-          reference: verification.reference,
-          amount: verification.amount,
-          metadata: verification.metadata,
-          customer: verification.customer,
-          channel: verification.channel,
-        });
-
-        if (result && "booking" in result && result.booking) {
-          return NextResponse.redirect(
-            new URL(publicPath("booking", result.booking.publicId), baseUrl),
-          );
-        }
-
-        if (result && "order" in result && result.order) {
-          return NextResponse.redirect(
-            new URL(publicPath("order", result.order.publicId), baseUrl),
-          );
-        }
-
-        if (result && "invoice" in result && result.invoice) {
-          return NextResponse.redirect(
-            new URL(publicPath("invoice", result.invoice.publicId), baseUrl),
-          );
-        }
+    if (existingPayment && existingPayment.method !== "BACHS") {
+      if (existingPayment.booking) {
+        return NextResponse.redirect(
+          new URL(
+            publicPath("booking", existingPayment.booking.publicId),
+            baseUrl,
+          ),
+        );
       }
-    } catch (error: any) {
-      console.error(
-        "[Paystack Callback] Verification failed:",
-        error?.message || error,
-      );
+
+      if (existingPayment.order) {
+        return NextResponse.redirect(
+          new URL(publicPath("order", existingPayment.order.publicId), baseUrl),
+        );
+      }
+
+      if (existingPayment.invoice) {
+        return NextResponse.redirect(
+          new URL(
+            publicPath("invoice", existingPayment.invoice.publicId),
+            baseUrl,
+          ),
+        );
+      }
+    }
+
+    if (!existingPayment) {
+      try {
+        const verification = await paystackService.verifyTransaction(reference);
+        if (
+          verification &&
+          verification.status === "success" &&
+          !isBachsReference(verification.reference)
+        ) {
+          const result = await processSuccessfulPayment({
+            reference: verification.reference,
+            amount: verification.amount,
+            currency: verification.currency,
+            metadata: verification.metadata,
+            customer: verification.customer,
+            channel: verification.channel,
+          });
+
+          if (result && "booking" in result && result.booking) {
+            return NextResponse.redirect(
+              new URL(publicPath("booking", result.booking.publicId), baseUrl),
+            );
+          }
+
+          if (result && "order" in result && result.order) {
+            return NextResponse.redirect(
+              new URL(publicPath("order", result.order.publicId), baseUrl),
+            );
+          }
+
+          if (result && "invoice" in result && result.invoice) {
+            return NextResponse.redirect(
+              new URL(publicPath("invoice", result.invoice.publicId), baseUrl),
+            );
+          }
+        }
+      } catch (error: any) {
+        console.error(
+          "[Paystack Callback] Verification failed:",
+          error?.message || error,
+        );
+      }
     }
   }
 
@@ -230,9 +260,14 @@ export const GET = withMiddleware<null, null, null>(async (request) => {
  * 4. Validate the booking exists and is in PENDING status.
  * 5. Atomically: confirm the booking + create a Payment record.
  */
-async function processSuccessfulPayment(data: SuccessfulPaymentData) {
-  const { reference, amount, metadata, channel } = data;
+async function processSuccessfulPayment(data: LegacyPaymentData) {
+  const { reference, amount, currency, metadata, channel } = data;
   const customer = data.customer ?? { email: "" };
+
+  // Exclude Bachs references from the legacy Paystack drain path.
+  if (!reference?.trim() || isBachsReference(reference)) {
+    return null;
+  }
 
   // Orders have their own processor; a charge for one never carries a booking.
   if (typeof metadata?.orderId === "string") {
@@ -388,6 +423,25 @@ async function processSuccessfulPayment(data: SuccessfulPaymentData) {
   if (booking.status !== "PENDING") {
     console.warn(
       `[Paystack Webhook] Booking ${bookingId} is ${booking.status}, not PENDING. Skipping status update. Reference: ${reference}`,
+    );
+    return;
+  }
+
+  if (
+    typeof currency === "string" &&
+    currency.trim().toUpperCase() !==
+      booking.business.currency.trim().toUpperCase()
+  ) {
+    console.warn(
+      `[Paystack Webhook] Currency mismatch for booking ${bookingId}: paid ${currency}, expected ${booking.business.currency}. Reference: ${reference}`,
+    );
+    return;
+  }
+
+  const expectedKobo = Math.round(Number(booking.amount) * 100);
+  if (!Number.isInteger(amount) || amount <= 0 || amount !== expectedKobo) {
+    console.warn(
+      `[Paystack Webhook] Amount mismatch for booking ${bookingId}: paid ${amount}, expected ${expectedKobo}. Reference: ${reference}`,
     );
     return;
   }

@@ -27,7 +27,7 @@ vi.mock("@/backend/services/email", () => ({
 }));
 
 vi.mock("@/backend/services/receipt", () => ({
-  receiptService: { create: vi.fn() },
+  receiptService: { create: vi.fn(), createInTransaction: vi.fn() },
 }));
 
 vi.mock("@/backend/services/messaging/notify", () => ({
@@ -41,7 +41,13 @@ import type { SuccessfulPaymentData } from "@/backend/services/paystack";
 import { receiptService } from "@/backend/services/receipt";
 import { db } from "@/server/db";
 
-import { processOrderPayment } from "./payment";
+import { Prisma, type CheckoutAttempt } from "@prisma/client";
+import {
+  PAYMENT_EFFECT_KIND,
+  PAYMENT_EFFECT_ROLE,
+  paymentEffectKey,
+} from "@/backend/services/payments/collect";
+import { applyOrder, processOrderPayment } from "./payment";
 
 const mockedDb = db as any;
 const mockedEmail = emailService as any;
@@ -343,5 +349,220 @@ describe("processOrderPayment", () => {
     await processOrderPayment(paymentFor());
 
     expect(mockedEmail.sendOrderEmail).not.toHaveBeenCalled();
+  });
+
+  it("ignores bachs: references on the legacy Paystack path", async () => {
+    const result = await processOrderPayment(
+      paymentFor({ reference: "bachs:sandbox:chg_1" }),
+    );
+
+    expect(result).toBeNull();
+    expect(mockedDb.payment.findUnique).not.toHaveBeenCalled();
+    expect(mockedDb.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("applyOrder", () => {
+  const ORDER_ATTEMPT: CheckoutAttempt = {
+    id: "att_ord_1",
+    merchantId: "merch_1",
+    accountId: "acct_bachs_1",
+    environment: "sandbox",
+    kind: "order",
+    targetId: "ord_1",
+    publicId: "ord_pub",
+    requestKey: "req_ord_1",
+    digest: "digest_ord_1",
+    gross: new Prisma.Decimal("93000.00"),
+    fee: new Prisma.Decimal("1395.00"),
+    currency: "NGN",
+    state: "OPEN",
+    checkoutId: "chk_ord_1",
+    holdUntil: new Date(Date.now() + 10 * 60 * 1000),
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+    openKey: "merch_1:order:ord_1",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  };
+
+  let tx: any;
+
+  beforeEach(() => {
+    mockedReceipt.createInTransaction.mockResolvedValue({
+      id: "rcp_ord_1",
+      publicId: "rcp_pub_1",
+    });
+    tx = {
+      merchantAccount: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: "merch_1",
+          businessId: "biz_1",
+        }),
+      },
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          ...ORDER,
+          deliveryFee: new Prisma.Decimal("3000.00"),
+          subtotal: new Prisma.Decimal("90000.00"),
+          total: new Prisma.Decimal("93000.00"),
+        }),
+        findFirst: vi.fn().mockResolvedValue(null),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        update: vi.fn().mockResolvedValue({ ...ORDER, status: "NEW" }),
+      },
+      productOption: {
+        findMany: vi.fn(),
+        updateMany: vi.fn(),
+        update: vi.fn(),
+      },
+      payment: {
+        create: vi.fn().mockImplementation(async ({ data }: any) => ({
+          id: "pay_ord_1",
+          ...data,
+        })),
+      },
+      paymentEffect: {
+        createMany: vi.fn().mockResolvedValue({ count: 3 }),
+      },
+    };
+    shelf = mockShelf(tx.productOption, [
+      { id: "opt_1", stock: 10, product: { tracksStock: true } },
+    ]);
+  });
+
+  it("claims AWAITING_PAYMENT, takes stock, numbers the order, creates receipt with delivery line, links order.receiptId, and queues effects", async () => {
+    const result = await applyOrder(tx, ORDER_ATTEMPT, "bachs:sandbox:chg_ord_1");
+
+    expect(result).toBe("PAID");
+    expect(tx.order.updateMany).toHaveBeenCalledWith({
+      where: { id: "ord_1", status: "AWAITING_PAYMENT" },
+      data: { status: "NEW", paidAt: expect.any(Date) },
+    });
+    expect(shelf.stockOf("opt_1")).toBe(8);
+    expect(tx.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        businessId: "biz_1",
+        orderId: "ord_1",
+        customerId: "cus_1",
+        amount: new Prisma.Decimal("93000.00"),
+        method: "BACHS",
+        reference: "bachs:sandbox:chg_ord_1",
+      }),
+    });
+    expect(mockedReceipt.createInTransaction).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        businessId: "biz_1",
+        paymentId: "pay_ord_1",
+        paymentMethod: "BACHS",
+        subtotal: 90000,
+        total: 93000,
+        amountPaid: 93000,
+        lines: [
+          {
+            productOptionId: "opt_1",
+            name: 'Frontal wig — 20"',
+            quantity: 2,
+            unitPrice: 45000,
+            total: 90000,
+          },
+          { name: "Delivery", quantity: 1, unitPrice: 3000, total: 3000 },
+        ],
+      }),
+    );
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: "ord_1" },
+      data: {
+        orderNumber: "ORD-1001",
+        oversold: false,
+        receiptId: "rcp_ord_1",
+      },
+    });
+    const queued = tx.paymentEffect.createMany.mock.calls[0][0].data;
+    expect(queued).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_ord_1",
+            PAYMENT_EFFECT_KIND.FINALIZE_RECEIPT,
+            PAYMENT_EFFECT_ROLE.SYSTEM,
+          ),
+          resourceId: "rcp_ord_1",
+        }),
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_ord_1",
+            PAYMENT_EFFECT_KIND.ORDER_PAID_ALERT,
+            PAYMENT_EFFECT_ROLE.OWNER,
+          ),
+          resourceId: "pay_ord_1",
+        }),
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_ord_1",
+            PAYMENT_EFFECT_KIND.ORDER_PAID_EMAIL,
+            PAYMENT_EFFECT_ROLE.CUSTOMER,
+          ),
+          resourceId: "pay_ord_1",
+        }),
+      ]),
+    );
+  });
+
+  it("marks oversold when stock is short after hold expiry", async () => {
+    shelf = mockShelf(tx.productOption, [
+      { id: "opt_1", stock: 1, product: { tracksStock: true } },
+    ]);
+
+    const result = await applyOrder(tx, ORDER_ATTEMPT, "bachs:sandbox:chg_ord_late");
+
+    expect(result).toBe("PAID");
+    expect(shelf.stockOf("opt_1")).toBe(0);
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: "ord_1" },
+      data: expect.objectContaining({ oversold: true, receiptId: "rcp_ord_1" }),
+    });
+  });
+
+  it("does not decrement stock again on a distinct duplicate charge and flags REVIEW", async () => {
+    tx.order.updateMany.mockResolvedValue({ count: 0 });
+
+    const result = await applyOrder(tx, ORDER_ATTEMPT, "bachs:sandbox:chg_ord_dup");
+
+    expect(result).toBe("REVIEW");
+    expect(shelf.stockOf("opt_1")).toBe(10);
+    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(mockedReceipt.createInTransaction).not.toHaveBeenCalled();
+    expect(tx.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        orderId: "ord_1",
+        method: "BACHS",
+        reference: "bachs:sandbox:chg_ord_dup",
+      }),
+    });
+    expect(tx.paymentEffect.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          key: paymentEffectKey(
+            "pay_ord_1",
+            PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+            PAYMENT_EFFECT_ROLE.OPS,
+          ),
+          resourceId: "pay_ord_1",
+        }),
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it("propagates errors if receipt creation fails so the transaction rolls back", async () => {
+    mockedReceipt.createInTransaction.mockRejectedValueOnce(
+      new Error("receipt boom"),
+    );
+
+    await expect(
+      applyOrder(tx, ORDER_ATTEMPT, "bachs:sandbox:chg_ord_err"),
+    ).rejects.toThrow("receipt boom");
+    expect(tx.order.update).not.toHaveBeenCalled();
   });
 });

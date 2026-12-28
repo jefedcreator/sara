@@ -30,7 +30,7 @@ const DEFAULTS: BookingDetailsFormSchema = {
   notes: "",
 };
 
-/** The customer's details, then off to Paystack. */
+/** The customer's details, then off to hosted checkout. */
 export function DetailsModal({
   open,
   onOpenChange,
@@ -104,11 +104,11 @@ export function DetailsModal({
             {error ? <Notice tone="danger">{error}</Notice> : null}
 
             <Button type="submit" size="lg" isLoading={isPending} className="mt-1 w-full justify-between pr-2">
-              {isPending ? "Opening Paystack…" : payText}
+              {isPending ? "Opening checkout…" : payText}
               {isPending ? null : <ArrowDisc />}
             </Button>
             <p className="text-muted -mt-1 text-center text-[13px]">
-              Payment is handled by Paystack. You come back here afterwards.
+              You&apos;ll be taken to secure checkout and brought back here afterwards.
             </p>
           </form>
         </Modal.Content>

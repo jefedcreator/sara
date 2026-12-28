@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/server/db", () => ({ db: { order: { findUnique: vi.fn() } } }));
+vi.mock("@/server/db", () => ({
+  db: {
+    order: { findUnique: vi.fn() },
+    checkoutAttempt: { findFirst: vi.fn() },
+  },
+}));
 
 import { db } from "@/server/db";
 
@@ -10,6 +15,7 @@ import { getPublicOrder } from "./order-page";
 const mockedDb = db as any;
 
 const ROW = {
+  id: "ord_1",
   publicId: "Pq8sN1xV0kL3mA6t",
   orderNumber: "ORD-1022",
   status: "READY",
@@ -39,7 +45,10 @@ const ROW = {
   ],
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockedDb.checkoutAttempt.findFirst.mockResolvedValue(null);
+});
 
 describe("getPublicOrder", () => {
   it("maps the order, its line snapshots and its receipt for the customer's page", async () => {
@@ -70,7 +79,31 @@ describe("getPublicOrder", () => {
       paidAt: "2026-10-21T09:30:00.000Z",
       createdAt: "2026-10-21T09:20:00.000Z",
       receiptPath: "/receipts/rcpt_1",
+      paymentStatus: null,
     });
+  });
+
+  it("derives order paymentStatus from persisted checkout attempt state", async () => {
+    mockedDb.order.findUnique.mockResolvedValue({
+      ...ROW,
+      status: "AWAITING_PAYMENT",
+      orderNumber: null,
+      paidAt: null,
+      receipt: null,
+    });
+    mockedDb.checkoutAttempt.findFirst.mockResolvedValueOnce({
+      state: "REVIEW",
+      expiresAt: null,
+      holdUntil: null,
+    });
+    expect((await getPublicOrder("Pq8sN1xV0kL3mA6t"))?.paymentStatus).toBe("review");
+
+    mockedDb.checkoutAttempt.findFirst.mockResolvedValueOnce({
+      state: "FAILED",
+      expiresAt: null,
+      holdUntil: null,
+    });
+    expect((await getPublicOrder("Pq8sN1xV0kL3mA6t"))?.paymentStatus).toBe("retry");
   });
 
   it("keeps each line's name after its option is removed", async () => {

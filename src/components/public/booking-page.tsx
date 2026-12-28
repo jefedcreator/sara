@@ -1,8 +1,9 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { AwaitConfirmation } from "@/components/book/await-confirmation";
 import { PublicPage } from "@/components/public/public-page";
-import { Button, StatusPill } from "@/primitives";
+import { Button, Notice, StatusPill } from "@/primitives";
 import {
   bookingPill,
   type BookingView,
@@ -10,6 +11,7 @@ import {
 } from "@/utils/booking-view";
 import { formatMoney, formatSlotTime, shortDay, unitCount } from "@/utils/format";
 import { formatClock } from "@/utils/labels";
+import { paymentStatusText } from "@/utils/payment-status";
 import { publicPath } from "@/utils/public-links";
 
 const LINE: Partial<Record<BookingView, string>> = {
@@ -84,20 +86,28 @@ export function PublicBookingPage({ booking, view }: { booking: PublicBooking; v
   const pill = bookingPill(view);
   const money = formatMoney(booking.amount, booking.currency);
   const paid = booking.status === "CONFIRMED" || booking.status === "COMPLETED";
+  const statusPath = publicPath("booking", booking.publicId);
   const bookAgain = `/book/${encodeURIComponent(booking.service.slug)}`;
+  const canBookAgain = booking.canBookAgain ?? true;
+  const paymentStatus = booking.paymentStatus ?? (view === "held" ? "checking" : null);
   const showReceipt = booking.receiptPath && (view === "upcoming" || view === "past" || view === "done");
 
   const actions: ReactNode[] = [];
   if (view === "upcoming") {
     actions.push(
       <Button key="calendar" asChild size="lg" className="w-full sm:w-auto">
-        <a href={`${publicPath("booking", booking.publicId)}/calendar.ics`} download>
+        <a href={`${statusPath}/calendar.ics`} download>
           Add to calendar
         </a>
       </Button>,
     );
   }
-  if (view === "released" || view === "cancelled") {
+  if (
+    canBookAgain &&
+    paymentStatus !== "checking" &&
+    paymentStatus !== "review" &&
+    (view === "released" || view === "cancelled" || paymentStatus === "retry")
+  ) {
     actions.push(
       <Button key="again" asChild size="lg" className="w-full sm:w-auto">
         <a href={bookAgain}>Book again</a>
@@ -111,7 +121,7 @@ export function PublicBookingPage({ booking, view }: { booking: PublicBooking; v
       </Button>,
     );
   }
-  if (view === "past" || view === "done") {
+  if (canBookAgain && (view === "past" || view === "done")) {
     actions.push(
       <Button key="again" asChild size="lg" variant="secondary" className="w-full shadow-none sm:w-auto">
         <a href={bookAgain}>Book again</a>
@@ -148,15 +158,42 @@ export function PublicBookingPage({ booking, view }: { booking: PublicBooking; v
         ) : null}
       </section>
 
-      {view === "held" && booking.holdExpiresAt ? (
+      {paymentStatus === "review" ? (
         <div className="animate-rise-3 mt-8 grid gap-3">
-          {/* The real expiry: the link may be opened well into the hold, or before paying. */}
-          <p className="text-muted max-w-[52ch] text-pretty">
-            Your time is held until {formatClock(booking.holdExpiresAt)} while Paystack
-            confirms the payment.
-          </p>
-          <AwaitConfirmation />
+          <Notice>
+            {paymentStatusText("review")}{" "}
+            <Link
+              href="/support"
+              className="text-accent-ink font-semibold underline decoration-current underline-offset-4"
+            >
+              Contact support
+            </Link>
+          </Notice>
+          {LINE[view] ? (
+            <p className="text-muted max-w-[52ch] text-pretty">{LINE[view]}</p>
+          ) : null}
         </div>
+      ) : paymentStatus === "checking" ? (
+        <div className="animate-rise-3 mt-8 grid gap-3">
+          {booking.holdExpiresAt ? (
+            <p className="text-muted max-w-[52ch] text-pretty">
+              Your time is held until {formatClock(booking.holdExpiresAt)} while we
+              confirm your payment.
+            </p>
+          ) : null}
+          <AwaitConfirmation statusPath={statusPath} />
+        </div>
+      ) : paymentStatus === "retry" ? (
+        <div className="animate-rise-3 mt-8 grid gap-2">
+          <Notice tone="danger">{paymentStatusText("retry")}</Notice>
+          {LINE[view] ? (
+            <p className="text-muted max-w-[52ch] text-pretty">{LINE[view]}</p>
+          ) : null}
+        </div>
+      ) : paymentStatus === "paid" ? (
+        <p className="text-accent-ink animate-rise-3 mt-8 text-[15px] font-semibold">
+          {paymentStatusText("paid")}
+        </p>
       ) : LINE[view] ? (
         <p className="text-muted animate-rise-3 mt-8 max-w-[52ch] text-pretty">{LINE[view]}</p>
       ) : null}

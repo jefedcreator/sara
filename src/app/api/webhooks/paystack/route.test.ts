@@ -106,7 +106,7 @@ function buildEvent() {
       id: 1,
       reference: "ref_123",
       amount: 5000,
-      currency: "USD",
+      currency: "NGN",
       channel: "card",
       status: "success",
       paid_at: new Date().toISOString(),
@@ -425,6 +425,40 @@ describe("POST /api/webhooks/paystack charge.success", () => {
     expect(mockedDb.booking.findUnique).not.toHaveBeenCalled();
     expect(mockedDb.payment.create).not.toHaveBeenCalled();
   });
+
+  it("rejects bachs: references on the legacy Paystack webhook without touching the database", async () => {
+    const event = buildEvent();
+    event.data.reference = "bachs:sandbox:chg_123";
+
+    const response = await POST(buildRequest(event), CONTEXT);
+
+    expect(response.status).toBe(200);
+    expect(mockedDb.payment.findUnique).not.toHaveBeenCalled();
+    expect(mockedDb.booking.findUnique).not.toHaveBeenCalled();
+    expect(mockedDb.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects legacy booking charges whose kobo amount or currency does not match", async () => {
+    const wrongCurrency = buildEvent();
+    wrongCurrency.data.currency = "USD";
+    await POST(buildRequest(wrongCurrency), CONTEXT);
+    expect(mockedDb.payment.create).not.toHaveBeenCalled();
+
+    const wrongAmount = buildEvent();
+    wrongAmount.data.amount = 4900;
+    await POST(buildRequest(wrongAmount), CONTEXT);
+    expect(mockedDb.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("returns retryable 503 on transient legacy processing errors instead of silently returning 200", async () => {
+    mockedDb.booking.findUnique.mockRejectedValueOnce(
+      new Error("database connection reset"),
+    );
+
+    const response = await POST(buildRequest(buildEvent()), CONTEXT);
+
+    expect(response.status).toBe(503);
+  });
 });
 
 describe("GET /api/webhooks/paystack", () => {
@@ -612,6 +646,18 @@ describe("GET /api/webhooks/paystack", () => {
 
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("http://localhost:3000/");
+  });
+
+  it("excludes bachs: references from legacy Paystack callback lookup and verification", async () => {
+    const req = new Request(
+      "http://localhost:3000/api/webhooks/paystack?reference=bachs:sandbox:chg_1",
+    );
+    const res = await GET(req, CONTEXT);
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/");
+    expect(mockedDb.payment.findUnique).not.toHaveBeenCalled();
+    expect(mockedPaystack.verifyTransaction).not.toHaveBeenCalled();
   });
 });
 

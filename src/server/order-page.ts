@@ -1,11 +1,13 @@
 import { cache } from "react";
 
+import { getLatestCheckoutAttempt } from "@/server/business";
 import { db } from "@/server/db";
 import { orderStatusLabel } from "@/utils/labels";
 import {
   orderStatusTone,
   type PublicOrder,
 } from "@/utils/order-page";
+import { resolveOrderPaymentStatus } from "@/utils/payment-status";
 import { publicPath } from "@/utils/public-links";
 
 /** Trimmed, comma-joined address parts; blank parts drop. */
@@ -26,6 +28,7 @@ export const getPublicOrder = cache(
     const order = await db.order.findUnique({
       where: { publicId },
       select: {
+        id: true,
         publicId: true,
         orderNumber: true,
         status: true,
@@ -48,6 +51,12 @@ export const getPublicOrder = cache(
       },
     });
     if (!order) return null;
+
+    const latestAttempt = await getLatestCheckoutAttempt("order", order.id);
+    const paymentStatus = resolveOrderPaymentStatus({
+      orderStatus: order.status,
+      attempt: latestAttempt,
+    });
 
     return {
       publicId: order.publicId,
@@ -79,6 +88,7 @@ export const getPublicOrder = cache(
       receiptPath: order.receipt
         ? publicPath("receipt", order.receipt.publicId)
         : null,
+      paymentStatus,
     };
   },
 );

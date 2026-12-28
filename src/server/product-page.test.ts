@@ -6,6 +6,7 @@ vi.mock("@/server/db", () => ({
     product: { findFirst: vi.fn(), findMany: vi.fn() },
     productOption: { findMany: vi.fn() },
     orderLine: { groupBy: vi.fn() },
+    merchantAccount: { findUnique: vi.fn() },
   },
 }));
 
@@ -16,6 +17,15 @@ import { getProductPage, getProductPageDetail } from "./product-page";
 const mockedDb = db as any;
 
 const money = (value: string) => ({ toString: () => value });
+
+const READY_MERCHANT = {
+  state: "ACTIVE",
+  enrolled: true,
+  card: true,
+  transfer: true,
+  payouts: true,
+  bankReady: true,
+};
 
 const ROW = {
   id: "prd_1",
@@ -34,7 +44,6 @@ const ROW = {
   business: {
     name: "Tobi Hair",
     currency: "NGN",
-    paystackSubaccountCode: "ACCT_123",
     offersDelivery: true,
     deliveryFee: money("3000"),
     offersPickup: true,
@@ -46,6 +55,12 @@ const ROW = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  process.env.BACHS_ENV = "sandbox";
+  process.env.BACHS_CHECKOUT_MODE = "all";
+  process.env.BACHS_API_KEY = "sk_sandbox_test_key";
+  process.env.BACHS_WEBHOOK_SECRET = "whsec_test";
+  process.env.BACHS_PLATFORM_FEE_BPS = "0";
+  mockedDb.merchantAccount.findUnique.mockResolvedValue(READY_MERCHANT);
   mockedDb.product.findFirst.mockResolvedValue(ROW);
   mockedDb.product.findMany.mockResolvedValue([
     {
@@ -164,10 +179,7 @@ describe("getProductPage", () => {
   });
 
   it("can't sell online without payment or without a way to get the order", async () => {
-    mockedDb.product.findFirst.mockResolvedValue({
-      ...ROW,
-      business: { ...ROW.business, paystackSubaccountCode: null },
-    });
+    mockedDb.merchantAccount.findUnique.mockResolvedValueOnce(null);
     expect((await getProductPage("frontal-wig"))?.canBuy).toBe(false);
 
     mockedDb.product.findFirst.mockResolvedValue({

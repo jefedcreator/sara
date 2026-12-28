@@ -2,12 +2,17 @@ import { isSerializationFailure } from "@/backend/services/booking/conflicts";
 import { emailService } from "@/backend/services/email";
 import { formatMoney } from "@/backend/services/messaging/engine/amount";
 import { ownerNotifier } from "@/backend/services/messaging/notify";
+import {
+  PAYMENT_EFFECT_KIND,
+  PAYMENT_EFFECT_ROLE,
+  queuePaymentEffects,
+} from "@/backend/services/payments/collect";
 import type { SuccessfulPaymentData } from "@/backend/services/paystack";
 import { takeStock } from "@/backend/services/product/stock";
 import { receiptService } from "@/backend/services/receipt";
 import { db } from "@/server/db";
 import { publicLink } from "@/server/share";
-import { Prisma } from "@prisma/client";
+import { Prisma, type CheckoutAttempt } from "@prisma/client";
 
 import { orderAlertText } from "./alerts";
 import { nextOrderNumber } from "./index";
@@ -51,6 +56,10 @@ export async function processOrderPayment(
   data: SuccessfulPaymentData,
 ): Promise<{ order: { publicId: string } } | null> {
   const { reference, amount, metadata } = data;
+
+  if (reference.trim().toLowerCase().startsWith("bachs:")) {
+    return null;
+  }
 
   const existing: ExistingPayment | null = await db.payment.findUnique({
     where: { reference },
@@ -314,4 +323,177 @@ export async function processOrderPayment(
   }
 
   return { order: { publicId: order.publicId } };
+}
+
+/**
+ * Applies a verified Bachs collection to an online order inside the caller's
+ * serializable transaction.
+ *
+ * - Reuses `nextOrderNumber` and `takeStock` under the `AWAITING_PAYMENT` claim.
+ * - Verifies saved order total and `NGN` currency.
+ * - Links `order.receiptId` to the new receipt in the same transaction.
+ * - A distinct duplicate charge persists the payment and flags `REVIEW`
+ *   without decrementing stock again.
+ */
+export async function applyOrder(
+  tx: Prisma.TransactionClient,
+  attempt: CheckoutAttempt,
+  reference: string,
+): Promise<"PAID" | "REVIEW"> {
+  const [merchant, order] = await Promise.all([
+    tx.merchantAccount.findUnique({
+      where: { id: attempt.merchantId },
+      select: { id: true, businessId: true },
+    }),
+    tx.order.findUnique({
+      where: { id: attempt.targetId },
+      include: {
+        lines: true,
+      },
+    }),
+  ]);
+
+  if (!merchant || !order || order.businessId !== merchant.businessId) {
+    await queuePaymentEffects(tx, [
+      {
+        subjectId: attempt.id,
+        kind: PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+        recipientRole: PAYMENT_EFFECT_ROLE.OPS,
+        resourceId: attempt.id,
+      },
+    ]);
+    return "REVIEW";
+  }
+
+  const orderCurrency = order.currency.trim().toUpperCase();
+  const orderTotal = new Prisma.Decimal(order.total);
+  const amountMatches = orderCurrency === "NGN" && orderTotal.eq(attempt.gross);
+
+  const paymentData: Prisma.PaymentUncheckedCreateInput = {
+    businessId: order.businessId,
+    orderId: order.id,
+    customerId: order.customerId,
+    amount: attempt.gross,
+    method: "BACHS",
+    reference,
+    clientName: order.clientName,
+    clientEmail: order.clientEmail,
+    clientPhone: order.clientPhone,
+  };
+
+  if (!amountMatches) {
+    const payment = await tx.payment.create({ data: paymentData });
+    await queuePaymentEffects(tx, [
+      {
+        subjectId: payment.id,
+        kind: PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+        recipientRole: PAYMENT_EFFECT_ROLE.OPS,
+        resourceId: payment.id,
+      },
+    ]);
+    return "REVIEW";
+  }
+
+  const claimed = await tx.order.updateMany({
+    where: {
+      id: order.id,
+      status: "AWAITING_PAYMENT",
+    },
+    data: {
+      status: "NEW",
+      paidAt: new Date(),
+    },
+  });
+
+  if (claimed.count === 0) {
+    const payment = await tx.payment.create({ data: paymentData });
+    await queuePaymentEffects(tx, [
+      {
+        subjectId: payment.id,
+        kind: PAYMENT_EFFECT_KIND.PAYMENT_REVIEW_ALERT,
+        recipientRole: PAYMENT_EFFECT_ROLE.OPS,
+        resourceId: payment.id,
+      },
+    ]);
+    return "REVIEW";
+  }
+
+  const stockLines = order.lines
+    .filter((line) => Boolean(line.productOptionId))
+    .map((line) => ({
+      productOptionId: line.productOptionId!,
+      quantity: line.quantity,
+    }));
+
+  const stock = await takeStock(tx, stockLines);
+  const orderNumber = await nextOrderNumber(tx, order.businessId);
+  const payment = await tx.payment.create({ data: paymentData });
+
+  const deliveryFee = Number(order.deliveryFee);
+  const receipt = await receiptService.createInTransaction(tx, {
+    businessId: order.businessId,
+    customerId: order.customerId,
+    paymentId: payment.id,
+    name: order.clientName,
+    email: order.clientEmail,
+    phone: order.clientPhone,
+    currency: order.currency,
+    subtotal: Number(order.subtotal),
+    taxAmount: 0,
+    discount: 0,
+    total: Number(order.total),
+    amountPaid: Number(attempt.gross),
+    paymentMethod: "BACHS",
+    lines: [
+      ...order.lines.map((line) => ({
+        productOptionId: line.productOptionId,
+        name: line.name,
+        quantity: line.quantity,
+        unitPrice: Number(line.unitPrice),
+        total: Number(line.total),
+      })),
+      ...(deliveryFee > 0
+        ? [
+            {
+              name: "Delivery",
+              quantity: 1,
+              unitPrice: deliveryFee,
+              total: deliveryFee,
+            },
+          ]
+        : []),
+    ],
+  });
+
+  await tx.order.update({
+    where: { id: order.id },
+    data: {
+      orderNumber,
+      oversold: stock.short,
+      receiptId: receipt.id,
+    },
+  });
+
+  await queuePaymentEffects(tx, [
+    {
+      subjectId: payment.id,
+      kind: PAYMENT_EFFECT_KIND.FINALIZE_RECEIPT,
+      recipientRole: PAYMENT_EFFECT_ROLE.SYSTEM,
+      resourceId: receipt.id,
+    },
+    {
+      subjectId: payment.id,
+      kind: PAYMENT_EFFECT_KIND.ORDER_PAID_ALERT,
+      recipientRole: PAYMENT_EFFECT_ROLE.OWNER,
+      resourceId: payment.id,
+    },
+    {
+      subjectId: payment.id,
+      kind: PAYMENT_EFFECT_KIND.ORDER_PAID_EMAIL,
+      recipientRole: PAYMENT_EFFECT_ROLE.CUSTOMER,
+      resourceId: payment.id,
+    },
+  ]);
+
+  return "PAID";
 }

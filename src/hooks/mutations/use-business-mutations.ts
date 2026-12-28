@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { SetupInput } from "@/backend/validators/payment-setup.validator";
 import { businessKeys } from "@/hooks/queries/use-business";
 import {
   api,
@@ -17,6 +18,31 @@ export function useCreateBusinessMutation() {
 export function useUpdateBusinessMutation() {
   return useMutation({
     mutationFn: (values: BusinessUpdateInput) => api.business.update(values),
+  });
+}
+
+export function useStartPaymentsMutation() {
+  return useMutation({
+    mutationFn: (values: Omit<SetupInput, "action">) =>
+      api.business.startPayments(values),
+  });
+}
+
+export function useResumePaymentsMutation() {
+  return useMutation({
+    mutationFn: () => api.business.resumePayments(),
+  });
+}
+
+export function useRefreshPaymentsMutation() {
+  return useMutation({
+    mutationFn: () => api.business.refreshPayments(),
+  });
+}
+
+export function usePaymentsDashboardMutation() {
+  return useMutation({
+    mutationFn: () => api.business.paymentsDashboard(),
   });
 }
 

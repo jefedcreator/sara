@@ -43,6 +43,10 @@ type GoogleFreeBusyResponse = {
   calendars: Record<string, { busy: { start: string; end: string }[] }>;
 };
 
+export type CreateEventStrictResult =
+  | { status: "not_connected" }
+  | { status: "created"; googleEventId: string };
+
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
@@ -108,13 +112,7 @@ class GoogleCalendarService {
     };
   }
 
-  /**
-   * Returns a usable access token, refreshing it first if expired.
-   * Returns `null` if the business has never connected Calendar, or if the
-   * refresh itself fails — callers treat `null` as "not connected" and
-   * skip the Google API call entirely, without throwing.
-   */
-  private async ensureFreshAccessToken(
+  private async ensureFreshAccessTokenOrThrow(
     business: CalendarBusinessFields,
   ): Promise<string | null> {
     if (!business.googleCalendarRefreshToken) {
@@ -130,28 +128,40 @@ class GoogleCalendarService {
       return business.googleCalendarAccessToken;
     }
 
+    const response = await axios.post<GoogleTokenResponse>(
+      TOKEN_URL,
+      new URLSearchParams({
+        refresh_token: business.googleCalendarRefreshToken,
+        client_id: this.getClientId(),
+        client_secret: this.getClientSecret(),
+        grant_type: "refresh_token",
+      }),
+    );
+
+    const expiresAt = new Date(Date.now() + response.data.expires_in * 1000);
+
+    await db.business.update({
+      where: { id: business.id },
+      data: {
+        googleCalendarAccessToken: response.data.access_token,
+        googleCalendarTokenExpiry: expiresAt,
+      },
+    });
+
+    return response.data.access_token;
+  }
+
+  /**
+   * Returns a usable access token, refreshing it first if expired.
+   * Returns `null` if the business has never connected Calendar, or if the
+   * refresh itself fails — callers treat `null` as "not connected" and
+   * skip the Google API call entirely, without throwing.
+   */
+  private async ensureFreshAccessToken(
+    business: CalendarBusinessFields,
+  ): Promise<string | null> {
     try {
-      const response = await axios.post<GoogleTokenResponse>(
-        TOKEN_URL,
-        new URLSearchParams({
-          refresh_token: business.googleCalendarRefreshToken,
-          client_id: this.getClientId(),
-          client_secret: this.getClientSecret(),
-          grant_type: "refresh_token",
-        }),
-      );
-
-      const expiresAt = new Date(Date.now() + response.data.expires_in * 1000);
-
-      await db.business.update({
-        where: { id: business.id },
-        data: {
-          googleCalendarAccessToken: response.data.access_token,
-          googleCalendarTokenExpiry: expiresAt,
-        },
-      });
-
-      return response.data.access_token;
+      return await this.ensureFreshAccessTokenOrThrow(business);
     } catch (error) {
       console.warn("[GoogleCalendar] Token refresh failed:", error);
       return null;
@@ -193,6 +203,36 @@ class GoogleCalendarService {
       console.warn("[GoogleCalendar] createEvent failed:", error);
       return null;
     }
+  }
+
+  /**
+   * Creates a Google Calendar event, distinguishing a business that has not
+   * connected Calendar from a token-refresh or API failure (which throws so
+   * background workers can retry or escalate).
+   */
+  async createEventStrict(
+    business: CalendarBusinessFields,
+    booking: CalendarBookingFields,
+    service: CalendarServiceFields,
+  ): Promise<CreateEventStrictResult> {
+    const accessToken = await this.ensureFreshAccessTokenOrThrow(business);
+    if (!accessToken) {
+      return { status: "not_connected" };
+    }
+
+    const calendarId = business.googleCalendarId ?? "primary";
+    const response = await axios.post<GoogleCalendarEvent>(
+      `${API_BASE_URL}/calendars/${encodeURIComponent(calendarId)}/events`,
+      this.eventPayload(booking, service),
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+
+    const googleEventId = response.data?.id?.trim();
+    if (!googleEventId) {
+      throw new Error("Google Calendar did not return an event ID");
+    }
+
+    return { status: "created", googleEventId };
   }
 
   async updateEvent(

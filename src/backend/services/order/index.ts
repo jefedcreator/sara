@@ -1,10 +1,15 @@
+import crypto from "node:crypto";
 import { holdExpiresFrom, isSerializationFailure } from "@/backend/services/booking/conflicts";
 import { withSerializable } from "@/backend/services/assistant/transaction";
 import type { Effect } from "@/backend/services/assistant/types";
+import { openCheckout } from "@/backend/services/bachs/checkout";
+import { readBachsConfig } from "@/backend/services/bachs/config";
+import { feeFor } from "@/backend/services/bachs/money";
 import { customerService } from "@/backend/services/customer";
 import { emailService } from "@/backend/services/email";
-import { paystackService } from "@/backend/services/paystack";
 import type { ResolvedLine } from "@/backend/services/lines";
+import { reserveAttempt } from "@/backend/services/payments/attempts";
+import { canCollect } from "@/backend/services/payments/readiness";
 import { optionLabel } from "@/utils/labels";
 import {
   availableStock,
@@ -18,7 +23,6 @@ import {
   ConflictException,
   NotFoundException,
 } from "@/utils/exceptions";
-import { appBaseUrl } from "@/utils/url";
 import {
   Prisma,
   type Order,
@@ -36,6 +40,7 @@ export type CheckoutInput = {
   clientName: string;
   clientPhone: string;
   clientEmail?: string | null;
+  requestKey?: string;
 };
 
 /** The owner's list never sees an unpaid checkout. */
@@ -273,11 +278,52 @@ async function placePaidOrder(
   });
 }
 
+const isUniqueConstraint = (error: unknown) =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { code?: unknown }).code === "P2002";
+
+function computeOrderDigest(input: {
+  merchantId: string;
+  accountId: string;
+  environment: string;
+  productId: string;
+  optionId: string;
+  quantity: number;
+  fulfilment: "DELIVERY" | "PICKUP";
+  deliveryAddress: string | null;
+  gross: Prisma.Decimal;
+  fee: Prisma.Decimal;
+  currency: string;
+  clientName: string;
+  clientPhone: string;
+  clientEmail: string | null;
+}): string {
+  const canonical = JSON.stringify({
+    merchantId: input.merchantId,
+    accountId: input.accountId,
+    environment: input.environment,
+    kind: "order",
+    productId: input.productId,
+    optionId: input.optionId,
+    quantity: input.quantity,
+    fulfilment: input.fulfilment,
+    deliveryAddress: input.deliveryAddress,
+    gross: input.gross.toFixed(2),
+    fee: input.fee.toFixed(2),
+    currency: input.currency,
+    clientName: input.clientName,
+    clientPhone: input.clientPhone,
+    clientEmail: input.clientEmail,
+  });
+  return crypto.createHash("sha256").update(canonical).digest("hex");
+}
+
 class OrderService {
   /**
    * Start an online checkout: hold the stock for 30 minutes, create the
-   * AWAITING_PAYMENT order, then send the customer to Paystack. The order
-   * number is left null until the payment lands.
+   * AWAITING_PAYMENT order and local CheckoutAttempt, then open a Bachs
+   * checkout session. The order number is left null until the payment lands.
    */
   async startCheckout(input: CheckoutInput): Promise<{
     order: Order;
@@ -297,7 +343,6 @@ class OrderService {
             name: true,
             slug: true,
             currency: true,
-            paystackSubaccountCode: true,
             offersDelivery: true,
             offersPickup: true,
             deliveryFee: true,
@@ -319,7 +364,22 @@ class OrderService {
     }
 
     const business = product.business;
-    if (!business.paystackSubaccountCode) {
+    const currency = business.currency.trim().toUpperCase();
+    if (currency !== "NGN") {
+      throw new BadRequestException("Only NGN checkouts are supported");
+    }
+
+    const config = readBachsConfig();
+    const merchant = await db.merchantAccount.findUnique({
+      where: {
+        businessId_environment: {
+          businessId: business.id,
+          environment: config.environment,
+        },
+      },
+    });
+    const accountId = merchant?.accountId?.trim();
+    if (!merchant || !accountId || !canCollect(merchant, config.mode)) {
       throw new BadRequestException(PAYMENT_SETUP);
     }
 
@@ -347,19 +407,84 @@ class OrderService {
       email: input.clientEmail,
     });
 
-    const unitPrice = Number(option.price ?? product.price);
-    const subtotal = input.quantity * unitPrice;
+    const unitPrice = new Prisma.Decimal(option.price ?? product.price).toDecimalPlaces(
+      2,
+      Prisma.Decimal.ROUND_HALF_UP,
+    );
+    const subtotal = unitPrice
+      .mul(input.quantity)
+      .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
     const deliveryFee =
       business.offersDelivery && input.fulfilment === "DELIVERY"
-        ? Number(business.deliveryFee ?? 0)
-        : 0;
-    const total = subtotal + deliveryFee;
+        ? new Prisma.Decimal(business.deliveryFee ?? 0).toDecimalPlaces(
+            2,
+            Prisma.Decimal.ROUND_HALF_UP,
+          )
+        : new Prisma.Decimal(0);
+    const total = subtotal.plus(deliveryFee);
+    const fee = feeFor(total, config.bps ?? 0);
+    const digest = computeOrderDigest({
+      merchantId: merchant.id,
+      accountId,
+      environment: merchant.environment,
+      productId: product.id,
+      optionId: option.id,
+      quantity: input.quantity,
+      fulfilment: input.fulfilment,
+      deliveryAddress: input.fulfilment === "DELIVERY" ? deliveryAddress : null,
+      gross: total,
+      fee,
+      currency: "NGN",
+      clientName: input.clientName,
+      clientPhone: input.clientPhone,
+      clientEmail: input.clientEmail ?? null,
+    });
+    const requestKey = input.requestKey?.trim() || undefined;
 
-    // Check availability and create the hold in one serializable transaction,
-    // so two customers racing for the last item can't both get through.
+    const loadWinner = async (
+      client: Pick<Prisma.TransactionClient, "checkoutAttempt" | "order">,
+      key: string,
+    ): Promise<{ order: Order; attemptId: string } | null> => {
+      const winner = await client.checkoutAttempt.findUnique({
+        where: {
+          merchantId_requestKey: {
+            merchantId: merchant.id,
+            requestKey: key,
+          },
+        },
+      });
+      if (!winner) return null;
+      if (
+        winner.kind !== "order" ||
+        winner.digest !== digest ||
+        winner.currency !== "NGN" ||
+        !winner.gross.eq(total) ||
+        !winner.fee.eq(fee)
+      ) {
+        throw new ConflictException(
+          "Checkout request key was already used with different parameters",
+        );
+      }
+      const existingOrder = await client.order.findUnique({
+        where: { id: winner.targetId },
+      });
+      if (!existingOrder) {
+        throw new ConflictException("Reserved order could not be loaded");
+      }
+      return { order: existingOrder, attemptId: winner.id };
+    };
+
+    // Check availability, create the hold, and reserve the checkout attempt in
+    // one serializable transaction so two customers racing for the last item
+    // can't both get through.
     const insert = () =>
       db.$transaction(
         async (tx) => {
+          if (requestKey) {
+            const existing = await loadWinner(tx, requestKey);
+            if (existing) return existing;
+          }
+
           const now = new Date();
           const available = await availableStock(tx, [option.id], now);
           const left = available.get(option.id);
@@ -376,6 +501,7 @@ class OrderService {
             slug = `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
           }
 
+          const holdExpiresAt = holdExpiresFrom(now);
           const data: Prisma.OrderUncheckedCreateInput = {
             slug,
             businessId: business.id,
@@ -389,8 +515,8 @@ class OrderService {
             deliveryFee,
             subtotal,
             total,
-            currency: business.currency,
-            holdExpiresAt: holdExpiresFrom(now),
+            currency: "NGN",
+            holdExpiresAt,
             clientName: input.clientName,
             clientPhone: input.clientPhone,
             clientEmail: input.clientEmail ?? null,
@@ -407,50 +533,63 @@ class OrderService {
             },
           };
 
-          return tx.order.create({ data });
+          const created = await tx.order.create({ data });
+          const attempt = await reserveAttempt(tx, {
+            merchant,
+            kind: "order",
+            targetId: created.id,
+            publicId: created.publicId,
+            gross: total,
+            fee,
+            currency: "NGN",
+            requestKey,
+            digest,
+            holdUntil: holdExpiresAt,
+            now,
+          });
+          return { order: created, attemptId: attempt.id };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
 
-    let order: Order;
+    let reserved: { order: Order; attemptId: string };
     try {
-      order = await insert();
+      reserved = await insert();
     } catch (error) {
-      if (!isSerializationFailure(error)) throw error;
-      try {
-        order = await insert();
-      } catch (retryError) {
-        if (isSerializationFailure(retryError)) {
-          throw new ConflictException(RETRY_CONFLICT);
+      if (requestKey && isUniqueConstraint(error)) {
+        const winner = await loadWinner(db, requestKey);
+        if (winner) {
+          reserved = winner;
+        } else {
+          throw error;
         }
-        throw retryError;
+      } else if (isSerializationFailure(error)) {
+        try {
+          reserved = await insert();
+        } catch (retryError) {
+          if (requestKey && isUniqueConstraint(retryError)) {
+            const winner = await loadWinner(db, requestKey);
+            if (winner) {
+              reserved = winner;
+            } else {
+              throw retryError;
+            }
+          } else if (isSerializationFailure(retryError)) {
+            throw new ConflictException(RETRY_CONFLICT);
+          } else {
+            throw retryError;
+          }
+        }
+      } else {
+        throw error;
       }
     }
 
-    // `||`: Paystack needs an email, and a blank one counts as none.
-    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-    const payerEmail = input.clientEmail || "customer@sara.app";
-    const transaction = await paystackService.initializeTransaction({
-      email: payerEmail,
-      amount: Math.round(total * 100),
-      subaccountCode: business.paystackSubaccountCode,
-      callbackUrl: `${appBaseUrl()}/api/webhooks/paystack?o=${encodeURIComponent(order.slug)}`,
-      metadata: {
-        orderId: order.id,
-        orderSlug: order.slug,
-        businessId: business.id,
-        businessName: business.name,
-        productId: product.id,
-        productName: product.name,
-        clientName: input.clientName,
-      },
-      bearer: "account",
-    });
-
+    const checkout = await openCheckout(reserved.attemptId);
     return {
-      order,
-      paymentUrl: transaction.authorization_url,
-      paymentReference: transaction.reference,
+      order: reserved.order,
+      paymentUrl: checkout.paymentUrl,
+      paymentReference: checkout.paymentReference,
     };
   }
 

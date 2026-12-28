@@ -47,7 +47,10 @@ export const PUT = withMiddleware<
 
       const existingReceipt = await db.receipt.findUnique({
         where: { slug },
-        include: { business: true, payment: { select: { invoiceId: true } } },
+        include: {
+          business: true,
+          payment: { select: { invoiceId: true, method: true } },
+        },
       });
 
       if (!existingReceipt) {
@@ -60,9 +63,17 @@ export const PUT = withMiddleware<
         );
       }
 
-      if (existingReceipt.payment?.invoiceId) {
+      const providerMethods = new Set(["PAYSTACK", "STRIPE", "BACHS"]);
+      if (
+        existingReceipt.payment?.invoiceId ||
+        existingReceipt.paymentId ||
+        (existingReceipt.paymentMethod &&
+          providerMethods.has(existingReceipt.paymentMethod)) ||
+        (existingReceipt.payment?.method &&
+          providerMethods.has(existingReceipt.payment.method))
+      ) {
         throw new BadRequestException(
-          "Receipts linked to invoice payments cannot be edited directly",
+          "Receipts linked to online or invoice payments cannot be edited directly",
         );
       }
 

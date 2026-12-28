@@ -158,6 +158,21 @@ describe("createEvent when connected", () => {
 
     expect(result).toBeNull();
   });
+
+  it("createEventStrict distinguishes not_connected from API errors", async () => {
+    await expect(
+      googleCalendarService.createEventStrict(NOT_CONNECTED, BOOKING, SERVICE),
+    ).resolves.toEqual({ status: "not_connected" });
+
+    mockedAxios.post.mockRejectedValueOnce(new Error("Google API down"));
+    await expect(
+      googleCalendarService.createEventStrict(
+        CONNECTED_VALID_TOKEN,
+        BOOKING,
+        SERVICE,
+      ),
+    ).rejects.toThrow("Google API down");
+  });
 });
 
 describe("ensureFreshAccessToken (via createEvent)", () => {

@@ -158,7 +158,16 @@ export function ProductsPageClient({
               </Link>
             </>
           ) : (
-            "Your bank account isn't linked, so product links can't take payments yet."
+            <>
+              Online payments aren&apos;t active yet, so product links can&apos;t
+              take payments.{" "}
+              <Link
+                href="/settings#payments"
+                className="font-semibold underline decoration-current underline-offset-4"
+              >
+                Open payment settings
+              </Link>
+            </>
           )}
         </Notice>
       ) : null}

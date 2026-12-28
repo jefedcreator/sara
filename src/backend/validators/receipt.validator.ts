@@ -11,8 +11,8 @@ const dateValidator = (field: string) =>
   z.coerce.date(`${field} must be a valid date`);
 
 export const paymentMethodValidatorSchema = z.enum(
-  ["STRIPE", "PAYSTACK", "CASH", "BANK_TRANSFER"],
-  "method must be one of: STRIPE, PAYSTACK, CASH, BANK_TRANSFER",
+  ["CASH", "BANK_TRANSFER"],
+  "method must be one of: CASH, BANK_TRANSFER",
 );
 
 export const receiptItemValidatorSchema = z

@@ -62,10 +62,31 @@ describe("updateBusinessValidatorSchema selling fields", () => {
 });
 
 describe("businessValidatorSchema selling fields", () => {
+  it("creates an NGN profile without external bank credentials", () => {
+    const parsed = businessValidatorSchema.parse({ name: "Tobi Beauty" });
+    expect(parsed.currency).toBe("NGN");
+  });
+
+  it("rejects legacy monoCode on business creation", () => {
+    expect(
+      businessValidatorSchema.safeParse({
+        name: "Tobi Beauty",
+        monoCode: "code_test",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("keeps partial updates free of currency defaults", () => {
+    const parsed = updateBusinessValidatorSchema.parse({
+      name: "Tobi Beauty Lekki",
+    });
+    expect(parsed).toEqual({ name: "Tobi Beauty Lekki" });
+    expect("currency" in parsed).toBe(false);
+  });
+
   it("reads the strings multipart onboarding sends", () => {
     const parsed = businessValidatorSchema.parse({
       name: "Tobi Beauty",
-      monoCode: "code_test",
       sells: "PRODUCTS",
       offersDelivery: "true",
       deliveryFee: "3000",
@@ -73,6 +94,7 @@ describe("businessValidatorSchema selling fields", () => {
     });
 
     expect(parsed).toMatchObject({
+      currency: "NGN",
       sells: "PRODUCTS",
       offersDelivery: true,
       deliveryFee: 3000,

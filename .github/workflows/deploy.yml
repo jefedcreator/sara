@@ -119,6 +119,11 @@ jobs:
           PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
           PAYSTACK_PUBLIC_KEY: ${{ secrets.PAYSTACK_PUBLIC_KEY }}
           PAYSTACK_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_WEBHOOK_SECRET }}
+          BACHS_ENV: ${{ secrets.BACHS_ENV || 'sandbox' }}
+          BACHS_CHECKOUT_MODE: ${{ secrets.BACHS_CHECKOUT_MODE || 'off' }}
+          BACHS_API_KEY: ${{ secrets.BACHS_API_KEY }}
+          BACHS_WEBHOOK_SECRET: ${{ secrets.BACHS_WEBHOOK_SECRET }}
+          BACHS_PLATFORM_FEE_BPS: ${{ secrets.BACHS_PLATFORM_FEE_BPS }}
           MONO_CLIENT_ID: ${{ secrets.MONO_CLIENT_ID }}
           MONO_SECRET_KEY: ${{ secrets.MONO_SECRET_KEY }}
           NEXT_PUBLIC_MONO_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_MONO_PUBLIC_KEY }}
@@ -163,6 +168,11 @@ jobs:
             PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
             PAYSTACK_PUBLIC_KEY: process.env.PAYSTACK_PUBLIC_KEY,
             PAYSTACK_WEBHOOK_SECRET: process.env.PAYSTACK_WEBHOOK_SECRET,
+            BACHS_ENV: process.env.BACHS_ENV,
+            BACHS_CHECKOUT_MODE: process.env.BACHS_CHECKOUT_MODE,
+            BACHS_API_KEY: process.env.BACHS_API_KEY,
+            BACHS_WEBHOOK_SECRET: process.env.BACHS_WEBHOOK_SECRET,
+            BACHS_PLATFORM_FEE_BPS: process.env.BACHS_PLATFORM_FEE_BPS,
             MONO_CLIENT_ID: process.env.MONO_CLIENT_ID,
             MONO_SECRET_KEY: process.env.MONO_SECRET_KEY,
             NEXT_PUBLIC_MONO_PUBLIC_KEY: process.env.NEXT_PUBLIC_MONO_PUBLIC_KEY,

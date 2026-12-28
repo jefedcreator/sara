@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button, Notice } from "@/primitives";
 import { api } from "@/utils/api";
@@ -8,9 +8,9 @@ import { errorMessage } from "@/utils/axios";
 import { formatMoney } from "@/utils/format";
 
 /**
- * Pays an invoice's remaining balance with Paystack. Asks the server for a
- * charge, then sends the customer to Paystack; they come back to this page,
- * which shows the invoice as it is by then.
+ * Pays an invoice's remaining balance via hosted checkout. Reuses a stable
+ * UUID `Idempotency-Key` across retries of the same invoice balance and
+ * generates a new key if the invoice or balance changes.
  *
  * On phones the one action is pinned to the bottom edge, as on the service
  * page; from `lg` it is a large button under the document. A refusal (the
@@ -27,13 +27,22 @@ export function PayInvoiceButton({
 }) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const attemptKeyRef = useRef<{ signature: string; key: string } | null>(null);
 
   async function pay() {
     setError(null);
     setIsPending(true);
     try {
-      const { paymentUrl } = await api.public.payInvoice(publicId);
-      // Stay pending: the browser is leaving for Paystack.
+      const signature = `${publicId}:${amount}:${currency}`;
+      if (attemptKeyRef.current?.signature !== signature) {
+        attemptKeyRef.current = { signature, key: crypto.randomUUID() };
+      }
+      const { paymentUrl } = await api.public.payInvoice(
+        publicId,
+        attemptKeyRef.current.key,
+      );
+      attemptKeyRef.current = null;
+      // Stay pending: the browser is leaving for hosted checkout.
       window.location.assign(paymentUrl);
     } catch (caught) {
       setIsPending(false);
@@ -41,7 +50,7 @@ export function PayInvoiceButton({
     }
   }
 
-  const label = `Pay ${formatMoney(amount, currency)} with Paystack`;
+  const label = `Pay ${formatMoney(amount, currency)}`;
 
   return (
     <>

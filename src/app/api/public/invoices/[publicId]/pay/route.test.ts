@@ -10,15 +10,21 @@ import { POST } from "./route";
 
 const mockedPayments = invoicePayments as any;
 
-const call = (publicId = "inv_pub") =>
-  POST(new Request(`http://localhost:3000/api/public/invoices/${publicId}/pay`, { method: "POST" }), {
-    params: Promise.resolve({ publicId }),
-  });
+const call = (publicId = "inv_pub", headers: Record<string, string> = {}) =>
+  POST(
+    new Request(`http://localhost:3000/api/public/invoices/${publicId}/pay`, {
+      method: "POST",
+      headers,
+    }),
+    {
+      params: Promise.resolve({ publicId }),
+    },
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockedPayments.start.mockResolvedValue({
-    paymentUrl: "https://paystack.test/pay",
+    paymentUrl: "https://checkout.bachs.io/s/inv_1",
   });
 });
 
@@ -28,8 +34,25 @@ describe("POST /api/public/invoices/[publicId]/pay", () => {
 
     expect(response.status).toBe(200);
     const json = await response.json();
-    expect(json.data).toEqual({ paymentUrl: "https://paystack.test/pay" });
+    expect(json.data).toEqual({
+      paymentUrl: "https://checkout.bachs.io/s/inv_1",
+    });
     expect(mockedPayments.start).toHaveBeenCalledWith("inv_pub");
+  });
+
+  it("forwards a valid UUID Idempotency-Key header as requestKey", async () => {
+    const key = "44444444-4444-4444-8444-444444444444";
+    const response = await call("inv_pub", { "Idempotency-Key": key });
+
+    expect(response.status).toBe(200);
+    expect(mockedPayments.start).toHaveBeenCalledWith("inv_pub", key);
+  });
+
+  it("returns 400 when Idempotency-Key header is not a valid UUID", async () => {
+    const response = await call("inv_pub", { "Idempotency-Key": "bad-key" });
+
+    expect(response.status).toBe(400);
+    expect(mockedPayments.start).not.toHaveBeenCalled();
   });
 
   it("passes a refusal on with its status and message", async () => {

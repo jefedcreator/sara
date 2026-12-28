@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { PublicPage } from "@/components/public/public-page";
-import { Button, LogoMark } from "@/primitives";
+import { Button, LogoMark, Notice } from "@/primitives";
 import { cn } from "@/utils/cn";
 import { servicePath } from "@/utils/public-links";
 import {
@@ -59,9 +59,15 @@ export function ServiceProfile({ page }: { page: ServicePage }) {
             {page.name}
           </h1>
           <p className="mt-3 text-[17px] font-semibold">{servicePriceLine(page)}</p>
-          <Button asChild size="lg" className="mt-6 hidden lg:inline-flex">
-            <Link href={book}>{action}</Link>
-          </Button>
+          {page.isPaymentReady ? (
+            <Button asChild size="lg" className="mt-6 hidden lg:inline-flex">
+              <Link href={book}>{action}</Link>
+            </Button>
+          ) : (
+            <Notice className="mt-6 hidden max-w-[360px] text-center lg:block">
+              Not available to book online yet. Message {page.businessName} to book.
+            </Notice>
+          )}
           {page.description ? (
             <p className="text-muted mt-6 max-w-[60ch] text-pretty whitespace-pre-line">
               {page.description}
@@ -123,9 +129,15 @@ export function ServiceProfile({ page }: { page: ServicePage }) {
 
       {/* Phone: the one action, pinned to the bottom edge. */}
       <div className="border-line bg-canvas/92 fixed inset-x-0 bottom-0 z-10 border-t px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
-        <Button asChild size="lg" className="w-full">
-          <Link href={book}>{action}</Link>
-        </Button>
+        {page.isPaymentReady ? (
+          <Button asChild size="lg" className="w-full">
+            <Link href={book}>{action}</Link>
+          </Button>
+        ) : (
+          <Notice className="text-center">
+            Not available to book online yet. Message {page.businessName} to book.
+          </Notice>
+        )}
       </div>
     </PublicPage>
   );

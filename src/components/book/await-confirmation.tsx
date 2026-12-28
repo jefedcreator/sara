@@ -1,69 +1,87 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Spinner } from "@/primitives";
+import {
+  paymentStatusText,
+  startBoundedRefreshPoll,
+} from "@/utils/payment-status";
 
-const INTERVAL_MS = 3000;
-const MAX_TRIES = 20;
+const DEFAULT_INTERVAL_MS = 3000;
+const DEFAULT_MAX_TRIES = 20;
+
+interface AwaitConfirmationProps {
+  /** Customer-facing status link to preserve when confirmation is delayed. */
+  statusPath?: string;
+  intervalMs?: number;
+  maxTries?: number;
+}
 
 /**
- * Re-renders the page every few seconds until Paystack's webhook confirms the
- * booking (the server then renders the confirmed state instead of this).
+ * Revalidates the current server page on a bounded interval while a payment
+ * is still being confirmed. Stops automatically on unmount (including when
+ * the server renders a terminal state) or after `maxTries`.
  */
-export function AwaitConfirmation() {
+export function AwaitConfirmation({
+  statusPath,
+  intervalMs = DEFAULT_INTERVAL_MS,
+  maxTries = DEFAULT_MAX_TRIES,
+}: AwaitConfirmationProps = {}) {
   const router = useRouter();
   const routerRef = useRef(router);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const triesRef = useRef(0);
   const [gaveUp, setGaveUp] = useState(false);
   routerRef.current = router;
 
-  const stopPolling = useCallback(() => {
-    if (!timerRef.current) return;
-    clearInterval(timerRef.current);
-    timerRef.current = null;
-  }, []);
-
-  const pollerRef = useCallback(
-    (node: HTMLParagraphElement | null) => {
-      if (!node) {
-        stopPolling();
-        return;
-      }
-      if (timerRef.current) return;
-
-      timerRef.current = setInterval(() => {
-        triesRef.current += 1;
-        routerRef.current.refresh();
-
-        if (triesRef.current >= MAX_TRIES) {
-          stopPolling();
-          setGaveUp(true);
-        }
-      }, INTERVAL_MS);
-    },
-    [stopPolling],
-  );
+  useEffect(() => {
+    if (gaveUp) return;
+    return startBoundedRefreshPoll({
+      refresh: () => routerRef.current.refresh(),
+      onTimeout: () => setGaveUp(true),
+      intervalMs,
+      maxTries,
+    });
+  }, [gaveUp, intervalMs, maxTries]);
 
   if (gaveUp) {
     return (
-      <p className="text-muted max-w-[46ch] text-[15px]" role="status">
-        Paystack hasn&apos;t confirmed yet. If you paid, your confirmation email
-        will arrive shortly; there&apos;s no need to pay again.
-      </p>
+      <div className="grid gap-2 text-[15px]" role="status">
+        <p className="text-ink max-w-[46ch] font-medium">
+          {paymentStatusText("review")}
+        </p>
+        <p className="text-muted max-w-[46ch] text-sm">
+          Keep this status link to check back later.{" "}
+          {statusPath ? (
+            <>
+              <a
+                href={statusPath}
+                className="text-accent-ink font-semibold underline decoration-current underline-offset-4"
+              >
+                Check status again
+              </a>
+              {" · "}
+            </>
+          ) : null}
+          <Link
+            href="/support"
+            className="text-accent-ink font-semibold underline decoration-current underline-offset-4"
+          >
+            Contact support
+          </Link>
+        </p>
+      </div>
     );
   }
 
   return (
     <p
-      ref={pollerRef}
       className="text-accent-ink flex items-center gap-2.5 text-[15px] font-semibold"
       role="status"
     >
       <Spinner />
-      Checking with Paystack
+      {paymentStatusText("checking")}
     </p>
   );
 }

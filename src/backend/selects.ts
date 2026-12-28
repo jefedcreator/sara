@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Business, Prisma } from "@prisma/client";
 
 /**
  * The business fields safe to send back with an invoice or receipt. Never
@@ -19,6 +19,68 @@ export const publicBusinessSelect = {
   logoUrl: true,
   currency: true,
 } satisfies Prisma.BusinessSelect;
+
+/**
+ * The business fields safe to send back to the authenticated owner from
+ * `/api/business`. Explicitly excludes bank settlement numbers, provider
+ * subaccount/account IDs, and Google Calendar OAuth tokens.
+ */
+export const ownerBusinessSelect = {
+  id: true,
+  ownerId: true,
+  name: true,
+  slug: true,
+  description: true,
+  phone: true,
+  email: true,
+  address: true,
+  city: true,
+  state: true,
+  country: true,
+  logoUrl: true,
+  latitude: true,
+  longitude: true,
+  currency: true,
+  sells: true,
+  offersDelivery: true,
+  deliveryFee: true,
+  offersPickup: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.BusinessSelect;
+
+export type OwnerBusiness = Prisma.BusinessGetPayload<{
+  select: typeof ownerBusinessSelect;
+}>;
+
+/** Projects a Business row into the owner-safe API representation. */
+export function toOwnerBusiness(
+  business: Pick<Business, keyof typeof ownerBusinessSelect>,
+): OwnerBusiness {
+  return {
+    id: business.id,
+    ownerId: business.ownerId,
+    name: business.name,
+    slug: business.slug,
+    description: business.description,
+    phone: business.phone,
+    email: business.email,
+    address: business.address,
+    city: business.city,
+    state: business.state,
+    country: business.country,
+    logoUrl: business.logoUrl,
+    latitude: business.latitude,
+    longitude: business.longitude,
+    currency: business.currency,
+    sells: business.sells,
+    offersDelivery: business.offersDelivery,
+    deliveryFee: business.deliveryFee,
+    offersPickup: business.offersPickup,
+    createdAt: business.createdAt,
+    updatedAt: business.updatedAt,
+  };
+}
 
 /** The order an invoice made when it was first paid, as a list row shows it. */
 export const invoiceOrderSelect = {

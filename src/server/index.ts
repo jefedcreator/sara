@@ -15,7 +15,10 @@ export { getServicePage } from "./service-page";
 export { getSharedInvoice, getSharedReceipt } from "./documents";
 export {
   getBusinessHours,
+  getBusinessPaymentReady,
   getClosures,
+  getOwnerPaymentStatus,
+  getPlatformFeeBps,
   getProducts,
   getServices,
   toBusinessProfile,

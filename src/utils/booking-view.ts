@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { wallClockNow } from "@/backend/services/booking/clock";
 import { formatSlotMoment, shortDay, unitCount } from "@/utils/format";
 import { linkNotFoundMetadata, pageMetadata } from "@/utils/metadata";
+import type { PaymentStatus } from "@/utils/payment-status";
 
 /*
  * A customer's booking as its link (/bookings/<publicId>) shows it. Pure, so
@@ -29,6 +30,10 @@ export type PublicBooking = {
   businessAddress: string | null;
   /** "/receipts/<publicId>" of the booking's newest receipt, or null. */
   receiptPath: string | null;
+  /** Derived from persisted booking + latest checkout attempt state. */
+  paymentStatus?: PaymentStatus | null;
+  /** Whether the business can currently accept a fresh online booking. */
+  canBookAgain?: boolean;
 };
 
 export type BookingView =

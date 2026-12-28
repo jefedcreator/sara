@@ -84,6 +84,7 @@ export async function createRecord(
   body: AdminWriteBody
 ): Promise<AdminRecord> {
   if (!resource.can.create) throw forbidden(resource, 'create');
+  await resource.hooks.guardWrite?.({ mode: 'create', before: null, body });
   await checkReferences(registry, resource, body);
   const data = prepare(resource, body, 'create');
   const after = await attempt(resource, () =>
@@ -104,6 +105,7 @@ export async function updateRecord(
 ): Promise<AdminRecord> {
   if (!resource.can.update) throw forbidden(resource, 'update');
   const { where, row: before } = await existingRow(registry, resource, key);
+  await resource.hooks.guardWrite?.({ mode: 'update', before, body });
   await checkReferences(registry, resource, body);
   const data = prepare(resource, body, 'update');
   const after = await attempt(resource, () =>
@@ -124,6 +126,7 @@ export async function deleteRecord(
 ): Promise<void> {
   if (!resource.can.delete) throw forbidden(resource, 'delete');
   const { where, row: before } = await existingRow(registry, resource, key);
+  await resource.hooks.guardWrite?.({ mode: 'delete', before, body: null });
   await attempt(resource, () =>
     delegateFor(resource).delete({ where, select: idSelect(resource) })
   );

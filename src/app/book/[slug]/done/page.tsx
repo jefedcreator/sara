@@ -7,6 +7,7 @@ import { Button } from "@/primitives";
 import { getBookingReceipt } from "@/server";
 import { bookingWhen } from "@/utils/format";
 import { pageMetadata } from "@/utils/metadata";
+import { paymentStatusText } from "@/utils/payment-status";
 import { publicPath } from "@/utils/public-links";
 
 export const dynamic = "force-dynamic";
@@ -64,8 +65,9 @@ export async function generateMetadata({
 }
 
 /**
- * Where Paystack returns the customer. The booking is confirmed by Paystack's
- * webhook, not by this visit, so a pending booking waits here and re-checks.
+ * Post-checkout landing for booking links. Never treats redirect query params
+ * as proof of payment; always reads the persisted booking and checkout attempt
+ * state on the server.
  */
 export default async function BookingDonePage({ params, searchParams }: Props) {
   const { slug } = await params;
@@ -107,8 +109,10 @@ export default async function BookingDonePage({ params, searchParams }: Props) {
     );
   }
 
+  const statusPath = publicPath("booking", booking.publicId);
+
   if (booking.status === "CONFIRMED" || booking.status === "COMPLETED") {
-    redirect(publicPath("booking", booking.publicId));
+    redirect(statusPath);
   }
 
   const when = bookingWhen({
@@ -118,15 +122,54 @@ export default async function BookingDonePage({ params, searchParams }: Props) {
     units: booking.units,
   });
 
+  if (booking.paymentStatus === "review") {
+    return (
+      <PublicError
+        title={paymentStatusText("review")}
+        body={`${booking.serviceName} with ${booking.businessName}, ${when}. Keep your booking link to check back later.`}
+      >
+        <div className="flex flex-wrap gap-3">
+          <Button asChild variant="secondary">
+            <a href={statusPath}>View booking status</a>
+          </Button>
+          <Button asChild variant="ghost">
+            <a href="/support">Get help</a>
+          </Button>
+        </div>
+      </PublicError>
+    );
+  }
+
   if (booking.status === "CANCELLED") {
     return (
       <PublicError
         title="This booking was cancelled."
-        body={`${booking.serviceName} with ${booking.businessName}, ${when}. Pick another time if you'd still like to come.`}
+        body={`${booking.serviceName} with ${booking.businessName}, ${when}.${booking.canBookAgain ? " Pick another time if you'd still like to come." : ""}`}
       >
-        <Button asChild>
-          <a href={`/book/${encodeURIComponent(slug)}`}>Pick another time</a>
-        </Button>
+        {booking.canBookAgain ? (
+          <Button asChild>
+            <a href={`/book/${encodeURIComponent(slug)}`}>Pick another time</a>
+          </Button>
+        ) : null}
+      </PublicError>
+    );
+  }
+
+  if (booking.paymentStatus === "retry") {
+    return (
+      <PublicError
+        title={paymentStatusText("retry")}
+        body={`${booking.serviceName} with ${booking.businessName}, ${when}.`}
+      >
+        {booking.canBookAgain ? (
+          <Button asChild>
+            <a href={`/book/${encodeURIComponent(slug)}`}>Book again</a>
+          </Button>
+        ) : (
+          <Button asChild variant="secondary">
+            <a href={statusPath}>View booking</a>
+          </Button>
+        )}
       </PublicError>
     );
   }
@@ -134,17 +177,17 @@ export default async function BookingDonePage({ params, searchParams }: Props) {
   if (booking.status === "PENDING") {
     return (
       <PublicError
-        title="Confirming your payment…"
+        title={paymentStatusText("checking")}
         body={`${booking.serviceName} with ${booking.businessName}, ${when}. This usually takes a few seconds.`}
       >
-        <AwaitConfirmation />
+        <AwaitConfirmation statusPath={statusPath} />
       </PublicError>
     );
   }
 
   return (
     <PublicError
-      title="You're booked."
+      title={paymentStatusText("paid")}
       body={`See you ${when}. Your confirmation is in your email, and you'll get a reminder the day before.`}
     >
       <>
@@ -153,7 +196,7 @@ export default async function BookingDonePage({ params, searchParams }: Props) {
         </p>
         <div className="mt-6">
           <Button asChild variant="secondary">
-            <a href={publicPath("booking", booking.publicId)}>View your booking</a>
+            <a href={statusPath}>View your booking</a>
           </Button>
         </div>
       </>

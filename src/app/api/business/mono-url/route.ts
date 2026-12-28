@@ -1,44 +1,21 @@
-import { authMiddleware, withMiddleware } from "@/backend/middleware";
-import { monoService } from "@/backend/services/mono";
-import {
-  ConflictException,
-  InternalServerErrorException,
-} from "@/utils/exceptions";
-import { NextResponse } from "next/server";
+import { withMiddleware } from "@/backend/middleware";
 import type { ApiResponse } from "@/types";
-import { appBaseUrl } from "@/utils/url";
+import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
 /**
- * @description Returns the Mono Connect public key so the client can initialise
- *              the @mono.co/connect.js widget. The auth code is delivered to the
- *              client via the widget's onSuccess callback — never as a URL redirect.
- * @auth bearer
+ * @description Retired legacy Mono Connect URL endpoint. Replaced by Bachs
+ *              Connect onboarding (`POST /api/business/payments`) and slated
+ *              for removal in Task 15.
  */
-export const GET = withMiddleware<null, null, null>(
-  async (request) => {
-    try {
-      const user = request.user!;
+export const GET = withMiddleware<null, null, null>(async () => {
+  const response: ApiResponse<null> = {
+    status: 410,
+    message:
+      "Mono bank linking has been retired. Set up payments with Bachs Connect in Settings.",
+    data: null,
+  };
 
-      if (user.business) {
-        throw new ConflictException("You already have a business registered");
-      }
-
-      //   const monoPublicKey = monoService.getPublicKey();
-      const response: ApiResponse<{ url: string }> = {
-        status: 200,
-        message: "Mono Connect public key retrieved successfully",
-        data: { url: `${appBaseUrl()}/mono` },
-      };
-
-      return NextResponse.json(response);
-    } catch (error: any) {
-      if (error.statusCode) throw error;
-      throw new InternalServerErrorException(
-        `An error occurred while retrieving the Mono public key: ${error.message}`,
-      );
-    }
-  },
-  [authMiddleware],
-);
+  return NextResponse.json(response, { status: 410 });
+}, []);

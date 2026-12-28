@@ -39,6 +39,19 @@ export const env = createEnv({
     PAYSTACK_PUBLIC_KEY: z.string().trim().optional(),
     PAYSTACK_WEBHOOK_SECRET: z.string().trim().optional(),
     PAYSTACK_API_URL: z.string().trim().url().optional(),
+    BACHS_ENV: z.enum(["sandbox", "live"]).default("sandbox"),
+    BACHS_CHECKOUT_MODE: z.enum(["off", "pilot", "all"]).default("off"),
+    BACHS_API_KEY: z.string().trim().optional(),
+    BACHS_WEBHOOK_SECRET: z.string().trim().optional(),
+    BACHS_PLATFORM_FEE_BPS: z
+      .string()
+      .trim()
+      .regex(/^\d+$/, "BACHS_PLATFORM_FEE_BPS must be an integer between 0 and 9999")
+      .refine((value) => {
+        const parsed = Number.parseInt(value, 10);
+        return Number.isSafeInteger(parsed) && parsed >= 0 && parsed < 10000;
+      }, "BACHS_PLATFORM_FEE_BPS must be an integer between 0 and 9999")
+      .optional(),
     MONO_CLIENT_ID: z.string().trim().optional(),
     MONO_REDIRECT_URL: z.string().trim().url().optional(),
     ATLAS_API_URL: z.string().trim().url().optional(),
@@ -153,6 +166,11 @@ export const env = createEnv({
       process.env.PAYSTACK_PUBLIC_KEY,
     PAYSTACK_WEBHOOK_SECRET: process.env.PAYSTACK_WEBHOOK_SECRET,
     PAYSTACK_API_URL: process.env.PAYSTACK_API_URL,
+    BACHS_ENV: process.env.BACHS_ENV,
+    BACHS_CHECKOUT_MODE: process.env.BACHS_CHECKOUT_MODE,
+    BACHS_API_KEY: process.env.BACHS_API_KEY,
+    BACHS_WEBHOOK_SECRET: process.env.BACHS_WEBHOOK_SECRET,
+    BACHS_PLATFORM_FEE_BPS: process.env.BACHS_PLATFORM_FEE_BPS,
     MONO_CLIENT_ID: process.env.MONO_CLIENT_ID,
     MONO_REDIRECT_URL: process.env.MONO_REDIRECT_URL,
     NEXT_PUBLIC_MONO_PUBLIC_KEY: process.env.NEXT_PUBLIC_MONO_PUBLIC_KEY,

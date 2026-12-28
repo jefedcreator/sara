@@ -1,6 +1,7 @@
 import { cache } from "react";
 
 import { availableStock } from "@/backend/services/product/stock";
+import { getBusinessPaymentReady } from "@/server/business";
 import { db } from "@/server/db";
 import type {
   ProductPage,
@@ -47,7 +48,6 @@ export const getProductPageDetail = cache(
           select: {
             name: true,
             currency: true,
-            paystackSubaccountCode: true,
             offersDelivery: true,
             deliveryFee: true,
             offersPickup: true,
@@ -60,11 +60,14 @@ export const getProductPageDetail = cache(
     });
     if (!product) return null;
 
-    const available = await availableStock(
-      db,
-      product.options.map((option) => option.id),
-      new Date(),
-    );
+    const [available, isPaymentReady] = await Promise.all([
+      availableStock(
+        db,
+        product.options.map((option) => option.id),
+        new Date(),
+      ),
+      getBusinessPaymentReady(product.businessId),
+    ]);
 
     const business = product.business;
     const offersDelivery = business.offersDelivery;
@@ -81,7 +84,7 @@ export const getProductPageDetail = cache(
       businessName: business.name,
       area,
       canBuy: canSellOnline({
-        isPaymentReady: Boolean(business.paystackSubaccountCode),
+        isPaymentReady,
         offersDelivery,
         offersPickup,
       }),

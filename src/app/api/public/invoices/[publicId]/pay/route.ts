@@ -4,6 +4,7 @@ import {
   withMiddleware,
 } from "@/backend/middleware";
 import { invoicePayments } from "@/backend/services/invoice/payment";
+import { readIdempotencyKey } from "@/backend/validators/booking.validator";
 import {
   HttpException,
   InternalServerErrorException,
@@ -20,19 +21,22 @@ export const runtime = "nodejs";
  * @pathParams publicId
  * @description Public (unauthenticated) payment start for an invoice, from the
  *              Pay button on the customer's invoice page. Charges the whole
- *              remaining balance through Paystack.
+ *              remaining balance through Bachs.
  */
 export const POST = withMiddleware<
   null,
   z.output<typeof routePathSchema>,
   null
 >(
-  async (_request, { params }) => {
+  async (request, { params }) => {
     try {
       const { publicId } = params!;
       if (!publicId) throw new NotFoundException("Invoice not found");
 
-      const result = await invoicePayments.start(publicId);
+      const requestKey = readIdempotencyKey(request.headers);
+      const result = requestKey
+        ? await invoicePayments.start(publicId, requestKey)
+        : await invoicePayments.start(publicId);
 
       const response: ApiResponse<{ paymentUrl: string }> = {
         status: 200,

@@ -116,6 +116,22 @@ describe("emailService with Resend", () => {
 
     expect(result.success).toBe(false);
   });
+
+  it("forwards idempotencyKey to Resend when provided", async () => {
+    sendMock.mockResolvedValue({ data: { id: "email_idem" }, error: null });
+    const emailService = await freshService();
+
+    const result = await emailService.sendBookingConfirmationEmail(
+      CONFIRMATION,
+      { idempotencyKey: "pay_1:booking_confirmed_email:customer" },
+    );
+
+    expect(result).toEqual({ success: true });
+    expect(sendMock).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "ada@example.com" }),
+      { idempotencyKey: "pay_1:booking_confirmed_email:customer" },
+    );
+  });
 });
 
 describe("emailService without a Resend key", () => {

@@ -260,12 +260,12 @@ const BOOKING_RULES = [
 
 const MONEY = [
   {
-    name: "Paystack split payments",
-    body: "Customer payments settle straight into your business's own Paystack subaccount.",
+    name: "Connected payments",
+    body: "Customer payments are credited to your business's connected account before paying out to your bank.",
   },
   {
-    name: "Mono bank linking",
-    body: "Link your business bank account once for settlement.",
+    name: "Bank payout setup",
+    body: "Complete verification and add your business bank account in Settings to receive payouts.",
   },
   {
     name: "Home service routes",
@@ -290,7 +290,7 @@ export const LANDING_FAQ = [
   },
   {
     q: "Where does the money go?",
-    a: "Paystack split payments settle straight into your business's own subaccount. Mono links your bank account for settlement.",
+    a: "Online payments are credited to your business's connected payment account first, then paid out to your verified bank account.",
   },
   {
     q: "I already use Google Calendar.",
@@ -346,8 +346,7 @@ export function LandingPage() {
               <span className="w-full font-sans text-[13px] font-medium tracking-normal sm:w-auto">
                 Works with
               </span>
-              <span>Paystack</span>
-              <span>Mono</span>
+              <span>Bachs</span>
               <span>Google Calendar</span>
               <span>WhatsApp</span>
               <span>Instagram</span>
@@ -395,7 +394,7 @@ export function LandingPage() {
               </h2>
               <p className={SUB}>
                 Share {"app.sara.ng/book/<service>"} anywhere. The customer
-                picks a slot and pays by Paystack, then Sara confirms, sends the
+                picks a slot and pays online, then Sara confirms, sends the
                 receipt and pings you.
               </p>
             </div>
@@ -543,7 +542,7 @@ export function LandingPage() {
                   time="14:21"
                   preview={{
                     title: "Knotless braids · Tobi Beauty Studio",
-                    body: "NGN 25,000 for 4 hr with Tobi Beauty Studio. Pick a time and pay with Paystack.",
+                    body: "NGN 25,000 for 4 hr with Tobi Beauty Studio. Pick a time and pay online.",
                   }}
                 >
                   Share this booking link with your customer:
@@ -609,7 +608,7 @@ export function LandingPage() {
               <p className={SUB}>
                 Reply 3, pick the service, and drop the link in your Instagram
                 bio or a chat. Customers open it in their browser, choose a free
-                slot and pay through Paystack.
+                slot and pay online.
               </p>
               <div className="border-line bg-canvas mt-7 flex max-w-[460px] items-center gap-2 rounded-full border py-1.5 pr-1.5 pl-4">
                 <code className="text-ink min-w-0 flex-1 truncate font-mono text-sm">
@@ -674,7 +673,7 @@ export function LandingPage() {
                   <Slot time="15:00" />
                 </div>
                 <p className="bg-ink text-canvas mt-5 rounded-full p-3.5 text-center text-[15px] font-semibold">
-                  Pay NGN 25,000 with Paystack
+                  Pay NGN 25,000
                 </p>
               </div>
               <Sara className="shadow-lift absolute bottom-0 left-0 max-w-[300px] min-[960px]:-left-6">

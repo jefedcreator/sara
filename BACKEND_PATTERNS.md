@@ -550,6 +550,14 @@ export const resourceService = new ResourceService();
 
 `availabilityService`, `emailService`, and `googleCalendarService` follow this same singleton pattern — see §15 and §16 for what each one exposes.
 
+### Payments (Bachs Connect)
+
+Online payments use Bachs Connect (`src/backend/services/bachs/` and `src/backend/services/payments/`):
+- **Server-only configuration:** `BACHS_ENV`, `BACHS_CHECKOUT_MODE`, `BACHS_API_KEY`, `BACHS_WEBHOOK_SECRET`, and `BACHS_PLATFORM_FEE_BPS` live strictly in `src/env.js` (`server:`) — never expose `NEXT_PUBLIC_BACHS*`.
+- **Owner payment setup:** `GET/POST /api/business/payments` returns `Cache-Control: no-store` and manages connected merchant onboarding (`start`, `resume`, `refresh`, `dashboard`) without exposing provider secrets.
+- **Webhooks:** `POST /api/webhooks/bachs` reads raw bytes once with no body parser, verifies `X-Bachs-Signature-V2` before JSON parsing, and persists only allowlisted sanitized facts into `PaymentEvent`.
+- **Recovery worker:** `POST /api/cron/payments` (authenticated via `Authorization: Bearer <CRON_SECRET>`) runs bounded, lease-guarded batches (`runPaymentBatch`) and reconciliation (`reconcile`). Operational procedures live in `docs/bachs-operations.md`.
+
 ### Session creation pattern
 
 ```typescript

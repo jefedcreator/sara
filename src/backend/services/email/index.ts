@@ -25,6 +25,10 @@ const DEFAULT_FROM = "Sara <bookings@sara.app>";
 
 export type SendResult = { success: true } | { success: false; error: unknown };
 
+export interface SendEmailOptions {
+  idempotencyKey?: string;
+}
+
 /** A builder's input, less the origin the service supplies. */
 type Input<Build extends (input: never) => EmailMessage> = Omit<
   Parameters<Build>[0],
@@ -66,9 +70,14 @@ class EmailService {
   private async deliver(
     message: EmailMessage,
     label: string,
+    options?: SendEmailOptions,
   ): Promise<SendResult> {
     try {
-      await this.transport.send(message);
+      await this.transport.send(
+        options?.idempotencyKey
+          ? { ...message, idempotencyKey: options.idempotencyKey }
+          : message,
+      );
       return { success: true };
     } catch (error) {
       console.error(`[email] ${label} email failed:`, error);
@@ -85,17 +94,25 @@ class EmailService {
   }
 
   /** To the owner, when a customer pays for a booking. */
-  sendNewBookingEmail(input: Input<typeof newBookingEmail>) {
+  sendNewBookingEmail(
+    input: Input<typeof newBookingEmail>,
+    options?: SendEmailOptions,
+  ) {
     return this.deliver(
       newBookingEmail({ ...input, origin: appBaseUrl() }),
       "new booking",
+      options,
     );
   }
 
-  sendBookingConfirmationEmail(input: Input<typeof bookingConfirmedEmail>) {
+  sendBookingConfirmationEmail(
+    input: Input<typeof bookingConfirmedEmail>,
+    options?: SendEmailOptions,
+  ) {
     return this.deliver(
       bookingConfirmedEmail({ ...input, origin: appBaseUrl() }),
       "booking confirmation",
+      options,
     );
   }
 
@@ -113,34 +130,50 @@ class EmailService {
     );
   }
 
-  sendBookingCancellationEmail(input: Input<typeof bookingCancelledEmail>) {
+  sendBookingCancellationEmail(
+    input: Input<typeof bookingCancelledEmail>,
+    options?: SendEmailOptions,
+  ) {
     return this.deliver(
       bookingCancelledEmail({ ...input, origin: appBaseUrl() }),
       "booking cancellation",
+      options,
     );
   }
 
   /** To the customer, as their order is confirmed, ready, completed or cancelled. */
-  sendOrderEmail(input: Input<typeof orderEmail>) {
+  sendOrderEmail(
+    input: Input<typeof orderEmail>,
+    options?: SendEmailOptions,
+  ) {
     return this.deliver(
       orderEmail({ ...input, origin: appBaseUrl() }),
       "order",
+      options,
     );
   }
 
   /** To the customer, when an invoice is sent to them. */
-  sendInvoiceEmail(input: Input<typeof invoiceEmail>) {
+  sendInvoiceEmail(
+    input: Input<typeof invoiceEmail>,
+    options?: SendEmailOptions,
+  ) {
     return this.deliver(
       invoiceEmail({ ...input, origin: appBaseUrl() }),
       "invoice",
+      options,
     );
   }
 
   /** To the customer, when a receipt is issued for their payment. */
-  sendReceiptEmail(input: Input<typeof receiptEmail>) {
+  sendReceiptEmail(
+    input: Input<typeof receiptEmail>,
+    options?: SendEmailOptions,
+  ) {
     return this.deliver(
       receiptEmail({ ...input, origin: appBaseUrl() }),
       "receipt",
+      options,
     );
   }
 }
