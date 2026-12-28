@@ -46,7 +46,57 @@ function createFakeTx(initial: CheckoutAttempt[] = []) {
     rows.set(row.id, row);
   }
 
-  let beforeCreateHook: (() => void) | null = null;
+  let beforeInsertHook: (() => void) | null = null;
+  let txAborted = false;
+
+  const assertNotAborted = () => {
+    if (txAborted) {
+      throw new Error("25P02: current transaction is aborted");
+    }
+  };
+
+  const hasConflict = (data: Prisma.CheckoutAttemptUncheckedCreateInput) => {
+    for (const row of rows.values()) {
+      if (
+        row.merchantId === data.merchantId &&
+        row.requestKey === data.requestKey
+      ) {
+        return ["merchantId", "requestKey"];
+      }
+      if (data.openKey && row.openKey === data.openKey) {
+        return ["openKey"];
+      }
+    }
+    return null;
+  };
+
+  const insertRow = (data: Prisma.CheckoutAttemptUncheckedCreateInput) => {
+    seq += 1;
+    const now = new Date();
+    const created: CheckoutAttempt = {
+      id: (data.id as string | undefined) ?? `attempt_${seq}`,
+      merchantId: data.merchantId,
+      accountId: data.accountId,
+      environment: data.environment,
+      kind: data.kind,
+      targetId: data.targetId,
+      publicId: data.publicId,
+      requestKey: data.requestKey,
+      digest: data.digest,
+      gross: new Prisma.Decimal(data.gross.toString()),
+      fee: new Prisma.Decimal(data.fee.toString()),
+      currency: data.currency,
+      state: data.state,
+      checkoutId: data.checkoutId ?? null,
+      holdUntil: data.holdUntil ? new Date(data.holdUntil) : null,
+      expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
+      openKey: data.openKey ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    rows.set(created.id, created);
+    return created;
+  };
 
   const tx = {
     checkoutAttempt: {
@@ -60,6 +110,7 @@ function createFakeTx(initial: CheckoutAttempt[] = []) {
             openKey?: string;
           };
         }) => {
+          assertNotAborted();
           if (where.id) return rows.get(where.id) ?? null;
           if (where.merchantId_requestKey) {
             for (const row of rows.values()) {
@@ -83,43 +134,44 @@ function createFakeTx(initial: CheckoutAttempt[] = []) {
       ),
       create: vi.fn(
         async ({ data }: { data: Prisma.CheckoutAttemptUncheckedCreateInput }) => {
-          beforeCreateHook?.();
-          for (const row of rows.values()) {
-            if (
-              row.merchantId === data.merchantId &&
-              row.requestKey === data.requestKey
-            ) {
-              throw makePrismaUniqueError(["merchantId", "requestKey"]);
-            }
-            if (data.openKey && row.openKey === data.openKey) {
-              throw makePrismaUniqueError(["openKey"]);
-            }
+          assertNotAborted();
+          beforeInsertHook?.();
+          const conflict = hasConflict(data);
+          if (conflict) {
+            // Simulate PostgreSQL marking the transaction aborted on P2002.
+            txAborted = true;
+            throw makePrismaUniqueError(conflict);
           }
-          seq += 1;
-          const now = new Date();
-          const created: CheckoutAttempt = {
-            id: (data.id as string | undefined) ?? `attempt_${seq}`,
-            merchantId: data.merchantId,
-            accountId: data.accountId,
-            environment: data.environment,
-            kind: data.kind,
-            targetId: data.targetId,
-            publicId: data.publicId,
-            requestKey: data.requestKey,
-            digest: data.digest,
-            gross: new Prisma.Decimal(data.gross.toString()),
-            fee: new Prisma.Decimal(data.fee.toString()),
-            currency: data.currency,
-            state: data.state,
-            checkoutId: data.checkoutId ?? null,
-            holdUntil: data.holdUntil ? new Date(data.holdUntil) : null,
-            expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
-            openKey: data.openKey ?? null,
-            createdAt: now,
-            updatedAt: now,
-          };
-          rows.set(created.id, created);
-          return created;
+          return insertRow(data);
+        },
+      ),
+      createMany: vi.fn(
+        async ({
+          data,
+          skipDuplicates,
+        }: {
+          data:
+            | Prisma.CheckoutAttemptUncheckedCreateInput
+            | Prisma.CheckoutAttemptUncheckedCreateInput[];
+          skipDuplicates?: boolean;
+        }) => {
+          assertNotAborted();
+          beforeInsertHook?.();
+          const items = Array.isArray(data) ? data : [data];
+          let count = 0;
+          for (const item of items) {
+            const conflict = hasConflict(item);
+            if (conflict) {
+              if (skipDuplicates) {
+                continue;
+              }
+              txAborted = true;
+              throw makePrismaUniqueError(conflict);
+            }
+            insertRow(item);
+            count += 1;
+          }
+          return { count };
         },
       ),
     },
@@ -128,8 +180,8 @@ function createFakeTx(initial: CheckoutAttempt[] = []) {
   return {
     tx: tx as unknown as Prisma.TransactionClient,
     rows,
-    setBeforeCreateHook(fn: (() => void) | null) {
-      beforeCreateHook = fn;
+    setBeforeInsertHook(fn: (() => void) | null) {
+      beforeInsertHook = fn;
     },
   };
 }
@@ -338,13 +390,13 @@ describe("checkout attempts", () => {
     await expect(reserveAttempt(tx, payerB)).rejects.toThrow(ConflictException);
   });
 
-  it("handles racing retries with the same requestKey hitting P2002", async () => {
-    const { tx, rows, setBeforeCreateHook } = createFakeTx();
+  it("handles racing retries with the same requestKey without aborting the PostgreSQL transaction", async () => {
+    const { tx, rows, setBeforeInsertHook } = createFakeTx();
     const input = makeInput({ requestKey: "raced_same_key" });
 
     // Simulate another concurrent transaction inserting the same [merchantId, requestKey]
-    // right between findUnique and create.
-    setBeforeCreateHook(() => {
+    // right between findUnique and createMany({ skipDuplicates: true }).
+    setBeforeInsertHook(() => {
       const winner: CheckoutAttempt = {
         id: "attempt_winner",
         merchantId: input.merchant.id,

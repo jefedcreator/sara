@@ -186,10 +186,12 @@ async function markDefinitiveFailure(
 async function markExpiredBeforeOpen(
   attempt: CheckoutAttempt,
 ): Promise<void> {
+  // Only CREATING attempts (never sent to Bachs) may be locally expired.
+  // OPEN attempts must retain openKey until verified terminal expiry/reconciliation.
   await db.checkoutAttempt.updateMany({
     where: {
       id: attempt.id,
-      state: { in: ["CREATING", "OPEN"] },
+      state: "CREATING",
     },
     data: {
       state: "EXPIRED",
@@ -270,7 +272,9 @@ export async function openCheckout(
     attempt.holdUntil &&
     attempt.holdUntil.getTime() <= nowBeforeRefresh.getTime()
   ) {
-    await markExpiredBeforeOpen(attempt);
+    if (attempt.state === "CREATING") {
+      await markExpiredBeforeOpen(attempt);
+    }
     throw new ConflictException("Hold has expired");
   }
 
@@ -279,7 +283,6 @@ export async function openCheckout(
     attempt.expiresAt &&
     attempt.expiresAt.getTime() <= nowBeforeRefresh.getTime()
   ) {
-    await markExpiredBeforeOpen(attempt);
     throw new ConflictException("Checkout session has expired");
   }
 
@@ -299,9 +302,23 @@ export async function openCheckout(
     );
   }
 
-  if (attempt.holdUntil && attempt.holdUntil.getTime() <= Date.now()) {
-    await markExpiredBeforeOpen(attempt);
+  const nowAfterRefresh = new Date();
+  if (
+    attempt.holdUntil &&
+    attempt.holdUntil.getTime() <= nowAfterRefresh.getTime()
+  ) {
+    if (attempt.state === "CREATING") {
+      await markExpiredBeforeOpen(attempt);
+    }
     throw new ConflictException("Hold has expired");
+  }
+
+  if (
+    attempt.state === "OPEN" &&
+    attempt.expiresAt &&
+    attempt.expiresAt.getTime() <= nowAfterRefresh.getTime()
+  ) {
+    throw new ConflictException("Checkout session has expired");
   }
 
   const body = checkoutBody({

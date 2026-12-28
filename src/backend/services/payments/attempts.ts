@@ -82,18 +82,6 @@ export function computeAttemptDigest(input: {
   return crypto.createHash("sha256").update(canonical).digest("hex");
 }
 
-function isUniqueConstraintError(error: unknown): boolean {
-  if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    return error.code === "P2002";
-  }
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "P2002"
-  );
-}
-
 function assertMatchesExistingAttempt(
   existing: CheckoutAttempt,
   params: {
@@ -254,9 +242,11 @@ export async function reserveAttempt(
 
   const openKey = buildOpenKey(input.merchant.id, kind, targetId);
 
-  try {
-    return await tx.checkoutAttempt.create({
-      data: {
+  // Use INSERT ... ON CONFLICT DO NOTHING so unique conflicts never abort the
+  // enclosing PostgreSQL transaction (25P02).
+  const inserted = await tx.checkoutAttempt.createMany({
+    data: [
+      {
         merchantId: input.merchant.id,
         accountId,
         environment: input.merchant.environment,
@@ -272,40 +262,52 @@ export async function reserveAttempt(
         holdUntil: input.holdUntil ?? null,
         openKey,
       },
-    });
-  } catch (error) {
-    if (!isUniqueConstraintError(error)) {
-      throw error;
-    }
+    ],
+    skipDuplicates: true,
+  });
 
-    // If a concurrent retry with the same client requestKey won the race,
-    // verify its digest and reuse it.
-    if (clientSupplied) {
-      const winner = await tx.checkoutAttempt.findUnique({
-        where: {
-          merchantId_requestKey: {
-            merchantId: input.merchant.id,
-            requestKey,
-          },
+  if (inserted.count === 1) {
+    const created = await tx.checkoutAttempt.findUnique({
+      where: {
+        merchantId_requestKey: {
+          merchantId: input.merchant.id,
+          requestKey,
         },
-      });
-      if (winner) {
-        assertMatchesExistingAttempt(winner, {
-          kind,
-          targetId,
-          publicId,
-          digest,
-          gross: input.gross,
-          fee: input.fee,
-          currency: normalizedCurrency,
-        });
-        return winner;
-      }
+      },
+    });
+    if (!created) {
+      throw new ConflictException("Failed to load reserved checkout attempt");
     }
-
-    // Otherwise another independent request owns the active openKey.
-    throw new ConflictException(
-      "An active checkout attempt already exists for this item",
-    );
+    return created;
   }
+
+  // Conflict occurred without aborting the transaction: if a concurrent retry
+  // with the same client requestKey won the race, verify its digest and reuse.
+  if (clientSupplied) {
+    const winner = await tx.checkoutAttempt.findUnique({
+      where: {
+        merchantId_requestKey: {
+          merchantId: input.merchant.id,
+          requestKey,
+        },
+      },
+    });
+    if (winner) {
+      assertMatchesExistingAttempt(winner, {
+        kind,
+        targetId,
+        publicId,
+        digest,
+        gross: input.gross,
+        fee: input.fee,
+        currency: normalizedCurrency,
+      });
+      return winner;
+    }
+  }
+
+  // Otherwise another independent request owns the active openKey.
+  throw new ConflictException(
+    "An active checkout attempt already exists for this item",
+  );
 }

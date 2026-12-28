@@ -696,4 +696,86 @@ describe("Bachs direct checkout", () => {
       paymentReference: attempt.id,
     });
   });
+
+  it("marks elapsed CREATING attempt EXPIRED and clears openKey, but keeps OPEN attempt and openKey intact when elapsed", async () => {
+    const pastTime = new Date(Date.now() - 60_000);
+
+    // CREATING with elapsed holdUntil -> EXPIRED and openKey cleared
+    const creatingExpired = makeAttempt({
+      id: "attempt_creating_expired",
+      state: "CREATING",
+      holdUntil: pastTime,
+      openKey: "merch_1:booking:bk_exp",
+    });
+    attemptsStore.set(creatingExpired.id, creatingExpired);
+
+    await expect(openCheckout(creatingExpired.id)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(attemptsStore.get(creatingExpired.id)?.state).toBe("EXPIRED");
+    expect(attemptsStore.get(creatingExpired.id)?.openKey).toBeNull();
+
+    // OPEN with elapsed expiresAt -> keep OPEN and openKey intact
+    const openExpiredSession = makeAttempt({
+      id: "attempt_open_expired_session",
+      state: "OPEN",
+      checkoutId: "chk_open_exp",
+      expiresAt: pastTime,
+      openKey: "merch_1:invoice:inv_exp",
+    });
+    attemptsStore.set(openExpiredSession.id, openExpiredSession);
+
+    await expect(openCheckout(openExpiredSession.id)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(attemptsStore.get(openExpiredSession.id)?.state).toBe("OPEN");
+    expect(attemptsStore.get(openExpiredSession.id)?.openKey).toBe(
+      "merch_1:invoice:inv_exp",
+    );
+
+    // OPEN with elapsed holdUntil -> keep OPEN and openKey intact
+    const openExpiredHold = makeAttempt({
+      id: "attempt_open_expired_hold",
+      state: "OPEN",
+      checkoutId: "chk_open_hold_exp",
+      holdUntil: pastTime,
+      expiresAt: new Date(Date.now() + 20 * 60_000),
+      openKey: "merch_1:booking:bk_open_exp",
+    });
+    attemptsStore.set(openExpiredHold.id, openExpiredHold);
+
+    await expect(openCheckout(openExpiredHold.id)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(attemptsStore.get(openExpiredHold.id)?.state).toBe("OPEN");
+    expect(attemptsStore.get(openExpiredHold.id)?.openKey).toBe(
+      "merch_1:booking:bk_open_exp",
+    );
+
+    // OPEN whose expiresAt elapses during refreshAccount -> re-checked, keeps OPEN and openKey intact
+    const openElapsesDuringRefresh = makeAttempt({
+      id: "attempt_open_refresh_exp",
+      state: "OPEN",
+      checkoutId: "chk_open_refresh_exp",
+      expiresAt: new Date(Date.now() + 50),
+      openKey: "merch_1:invoice:inv_refresh_exp",
+    });
+    attemptsStore.set(openElapsesDuringRefresh.id, openElapsesDuringRefresh);
+    refreshAccountMock.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      return makeMerchant();
+    });
+
+    await expect(openCheckout(openElapsesDuringRefresh.id)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(attemptsStore.get(openElapsesDuringRefresh.id)?.state).toBe("OPEN");
+    expect(attemptsStore.get(openElapsesDuringRefresh.id)?.openKey).toBe(
+      "merch_1:invoice:inv_refresh_exp",
+    );
+  });
 });
